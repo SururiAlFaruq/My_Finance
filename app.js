@@ -1,5 +1,6 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbybmLegzQHn0ohhoQ9eErq5-dm75fcEe00qrDlLG7_Nk2uyv7C0j609Eu0YoRuJZy_E/exec';
 const BIO_CRED_KEY = 'aurum_bio_cred_id';
+const THEME_KEY = 'aurum_theme';
 
 const KATEGORI_MAP = {
   pengeluaran: ['Makan & Minum', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Kebutuhan Kerja', 'Hiburan', 'Kesehatan', 'Lainnya'],
@@ -17,12 +18,14 @@ let state = {
   selectedType: 'pengeluaran',
   enteredPin: '',
   isSyncing: false,
-  pendingPinLockUntil: 0
+  pendingPinLockUntil: 0,
+  theme: 'aurora'
 };
 
 let isReportStackExpanded = false;
 let isHistoryStackExpanded = true;
 let activeSwipedCard = null;
+let lastAlertToastKey = '';
 
 const formatRupiah = (angka) => {
   const num = Number(angka) || 0;
@@ -35,12 +38,30 @@ const parseRupiah = (str) => Number(String(str).replace(/\D/g, '')) || 0;
 const normalizePin = (val) => String(val ?? '').replace(/\D/g, '').trim();
 
 document.addEventListener('DOMContentLoaded', () => {
+  initTheme();
   initMonthFilter();
   initPinKeypad();
   initBiometrics();
   initEventListeners();
   fetchData(true);
 });
+
+function applyTheme(themeName) {
+  const valid = ['aurora', 'emerald', 'berry'];
+  const chosen = valid.includes(themeName) ? themeName : 'aurora';
+  state.theme = chosen;
+  document.body.dataset.theme = chosen;
+  localStorage.setItem(THEME_KEY, chosen);
+
+  document.querySelectorAll('#theme-selector .theme-chip').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.theme === chosen);
+  });
+}
+
+function initTheme() {
+  const savedTheme = localStorage.getItem(THEME_KEY) || 'aurora';
+  applyTheme(savedTheme);
+}
 
 function initMonthFilter() {
   const now = new Date();
@@ -117,7 +138,6 @@ function verifyPin() {
     return;
   }
 
-  // Jika belum sinkron dari Sheet di PC, coba tarik data terbaru dulu lalu cek ulang
   if (!state.isSyncing) {
     document.getElementById('pin-status').textContent = 'Memeriksa PIN ke server...';
     fetchViaJsonp('action=get')
@@ -350,9 +370,61 @@ function syncMutationBackground(payload, onErrorRollback = null, resyncDelay = 5
 
 function renderAll() {
   renderBalances();
+  renderCategoryFilterOptions();
   renderTransactions();
   renderReport();
   renderSettings();
+}
+
+function renderBudgetAlertAndPace(selectedMonth, bulanKeluar, batas) {
+  const alertEl = document.getElementById('budget-alert-banner');
+  const paceEl = document.getElementById('daily-safe-pace');
+  const rawPct = batas > 0 ? Math.round((bulanKeluar / batas) * 100) : 0;
+
+  const [y, m] = selectedMonth.split('-').map(Number);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const now = new Date();
+  const curYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+
+  let remainingDays = daysInMonth;
+  if (selectedMonth === curYM) {
+    remainingDays = Math.max(1, daysInMonth - now.getDate() + 1);
+  } else if (selectedMonth < curYM) {
+    remainingDays = 1;
+  }
+
+  const sisaAnggaran = batas - bulanKeluar;
+  if (paceEl) {
+    if (sisaAnggaran > 0) {
+      const amanPerHari = Math.floor(sisaAnggaran / remainingDays);
+      paceEl.textContent = `Sisa ${formatRupiah(sisaAnggaran)} (${remainingDays} hari tersisa) • Aman ${formatRupiah(amanPerHari)}/hari`;
+    } else {
+      paceEl.textContent = `Anggaran bulan ini sudah terlampaui ${formatRupiah(Math.abs(sisaAnggaran))}`;
+    }
+  }
+
+  if (!alertEl) return;
+
+  if (rawPct >= 100) {
+    alertEl.className = 'budget-alert-banner danger';
+    alertEl.textContent = `Peringatan: Pengeluaran bulan ini sudah mencapai ${rawPct}% dari batas bulanan!`;
+    const toastKey = `100-${selectedMonth}-${bulanKeluar}`;
+    if (lastAlertToastKey !== toastKey) {
+      lastAlertToastKey = toastKey;
+      showToast('Batas pengeluaran bulanan terlampaui!');
+    }
+  } else if (rawPct >= 80) {
+    alertEl.className = 'budget-alert-banner warn';
+    alertEl.textContent = `Perhatian: Pengeluaran sudah terpakai ${rawPct}% dari batas bulanan.`;
+    const toastKey = `80-${selectedMonth}-${bulanKeluar}`;
+    if (lastAlertToastKey !== toastKey) {
+      lastAlertToastKey = toastKey;
+      showToast(`Pengeluaran sudah ${rawPct}% dari batas`);
+    }
+  } else {
+    alertEl.className = 'budget-alert-banner hidden';
+    alertEl.textContent = '';
+  }
 }
 
 function renderBalances() {
@@ -393,12 +465,28 @@ function renderBalances() {
   document.getElementById('budget-used').textContent = 'Terpakai: ' + formatRupiah(bulanKeluar);
   document.getElementById('budget-limit').textContent = 'Batas: ' + formatRupiah(batas);
 
+  renderBudgetAlertAndPace(selectedMonth, bulanKeluar, batas);
+
   const target = Number(state.pengaturan.Target_Tabungan) || 5000000;
   const pctSaving = Math.max(0, Math.min(Math.round((saldoBersih / target) * 100), 100));
   document.getElementById('saving-bar').style.width = pctSaving + '%';
   document.getElementById('saving-percent').textContent = pctSaving + '%';
   document.getElementById('saving-current').textContent = 'Saldo: ' + formatRupiah(saldoBersih);
   document.getElementById('saving-goal').textContent = 'Target: ' + formatRupiah(target);
+}
+
+function renderCategoryFilterOptions() {
+  const selectKat = document.getElementById('filter-kategori');
+  if (!selectKat) return;
+  const prevVal = selectKat.value || 'semua';
+  const allCats = Array.from(new Set([
+    ...KATEGORI_MAP.pengeluaran,
+    ...KATEGORI_MAP.pemasukan,
+    ...state.transaksi.map((t) => t.kategori).filter(Boolean)
+  ]));
+  selectKat.innerHTML = `<option value="semua">Semua Kategori</option>` +
+    allCats.map((k) => `<option value="${k}">${k}</option>`).join('');
+  selectKat.value = allCats.includes(prevVal) ? prevVal : 'semua';
 }
 
 function setMoneyText(id, amount) {
@@ -500,11 +588,21 @@ function renderTransactions() {
   const container = document.getElementById('transaction-list');
   const filterBulan = document.getElementById('filter-bulan').value;
   const filterTipe = document.getElementById('filter-tipe').value;
+  const filterDompet = (document.getElementById('filter-dompet') && document.getElementById('filter-dompet').value) || 'semua';
+  const filterKategori = (document.getElementById('filter-kategori') && document.getElementById('filter-kategori').value) || 'semua';
+  const searchQuery = ((document.getElementById('search-transaksi') && document.getElementById('search-transaksi').value) || '').trim().toLowerCase();
   activeSwipedCard = null;
 
   const filtered = state.transaksi
     .filter((t) => t.tanggal.startsWith(filterBulan))
     .filter((t) => filterTipe === 'semua' || t.tipe === filterTipe)
+    .filter((t) => filterDompet === 'semua' || t.dompet === filterDompet)
+    .filter((t) => filterKategori === 'semua' || t.kategori === filterKategori)
+    .filter((t) => {
+      if (!searchQuery) return true;
+      const hay = `${t.kategori || ''} ${t.catatan || ''} ${t.dompet || ''} ${t.nominal || ''}`.toLowerCase();
+      return hay.includes(searchQuery);
+    })
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
   let toolbar = document.getElementById('trx-toolbar');
@@ -527,7 +625,7 @@ function renderTransactions() {
 
   if (filtered.length === 0) {
     container.className = 'transaction-list';
-    container.innerHTML = `<div class="empty-state">Belum ada catatan transaksi pada periode ini.</div>`;
+    container.innerHTML = `<div class="empty-state">Tidak ada catatan transaksi yang cocok.</div>`;
     return;
   }
 
@@ -732,6 +830,13 @@ function initEventListeners() {
     }
   });
 
+  document.querySelectorAll('#theme-selector .theme-chip').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyTheme(btn.dataset.theme);
+      showToast(`Tema ${btn.textContent.trim()} aktif`);
+    });
+  });
+
   document.querySelectorAll('.money-input').forEach((input) => {
     input.addEventListener('input', (e) => {
       const raw = parseRupiah(e.target.value);
@@ -751,6 +856,12 @@ function initEventListeners() {
 
   document.getElementById('filter-bulan').addEventListener('change', renderAll);
   document.getElementById('filter-tipe').addEventListener('change', renderTransactions);
+  const dompetFilterEl = document.getElementById('filter-dompet');
+  const kategoriFilterEl = document.getElementById('filter-kategori');
+  const searchInputEl = document.getElementById('search-transaksi');
+  if (dompetFilterEl) dompetFilterEl.addEventListener('change', renderTransactions);
+  if (kategoriFilterEl) kategoriFilterEl.addEventListener('change', renderTransactions);
+  if (searchInputEl) searchInputEl.addEventListener('input', renderTransactions);
 
   document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
     state.isPrivacyHidden = !state.isPrivacyHidden;
