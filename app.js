@@ -32,6 +32,8 @@ const formatRupiah = (angka) => {
 
 const parseRupiah = (str) => Number(String(str).replace(/\D/g, '')) || 0;
 
+const normalizePin = (val) => String(val ?? '').replace(/\D/g, '').trim();
+
 document.addEventListener('DOMContentLoaded', () => {
   initMonthFilter();
   initPinKeypad();
@@ -49,8 +51,8 @@ function initMonthFilter() {
 }
 
 function initPinKeypad() {
-  const savedPin = localStorage.getItem('aurum_pin');
-  if (savedPin && /^\d{6}$/.test(savedPin)) {
+  const savedPin = normalizePin(localStorage.getItem('aurum_pin'));
+  if (/^\d{6}$/.test(savedPin)) {
     state.pengaturan.PIN = savedPin;
   }
 
@@ -89,20 +91,63 @@ function unlockApp() {
   updatePinDots();
 }
 
-function verifyPin() {
-  const activePin = String(localStorage.getItem('aurum_pin') || state.pengaturan.PIN || '123456');
-  if (state.enteredPin === activePin) {
-    unlockApp();
-  } else {
-    const dotsBox = document.getElementById('pin-dots');
-    dotsBox.classList.add('shake');
-    document.getElementById('pin-status').textContent = 'PIN Salah, Coba Lagi';
-    setTimeout(() => {
-      dotsBox.classList.remove('shake');
-      state.enteredPin = '';
-      updatePinDots();
-    }, 400);
+function getEffectivePin() {
+  const sheetPin = normalizePin(state.pengaturan && state.pengaturan.PIN);
+  const localPin = normalizePin(localStorage.getItem('aurum_pin'));
+  if (Date.now() < state.pendingPinLockUntil && /^\d{6}$/.test(localPin)) {
+    return localPin;
   }
+  if (/^\d{6}$/.test(sheetPin)) {
+    return sheetPin;
+  }
+  if (/^\d{6}$/.test(localPin)) {
+    return localPin;
+  }
+  return '123456';
+}
+
+function verifyPin() {
+  const activePin = getEffectivePin();
+  const inputPin = normalizePin(state.enteredPin);
+
+  if (inputPin === activePin) {
+    localStorage.setItem('aurum_pin', activePin);
+    state.pengaturan.PIN = activePin;
+    unlockApp();
+    return;
+  }
+
+  // Jika belum sinkron dari Sheet di PC, coba tarik data terbaru dulu lalu cek ulang
+  if (!state.isSyncing) {
+    document.getElementById('pin-status').textContent = 'Memeriksa PIN ke server...';
+    fetchViaJsonp('action=get')
+      .then((json) => {
+        if (json && json.status === 'success' && json.data) {
+          applyFetchedPayload(json, true);
+          const refreshedPin = getEffectivePin();
+          if (inputPin === refreshedPin) {
+            localStorage.setItem('aurum_pin', refreshedPin);
+            unlockApp();
+            return;
+          }
+        }
+        rejectPinAttempt();
+      })
+      .catch(() => rejectPinAttempt());
+  } else {
+    rejectPinAttempt();
+  }
+}
+
+function rejectPinAttempt() {
+  const dotsBox = document.getElementById('pin-dots');
+  dotsBox.classList.add('shake');
+  document.getElementById('pin-status').textContent = 'PIN Salah, Coba Lagi';
+  setTimeout(() => {
+    dotsBox.classList.remove('shake');
+    state.enteredPin = '';
+    updatePinDots();
+  }, 400);
 }
 
 function bufToB64(buffer) {
@@ -204,12 +249,18 @@ function applyFetchedPayload(json, silentToast = false) {
     state.transaksi = json.data.transaksi || [];
     if (json.data.pengaturan) {
       const merged = { ...state.pengaturan, ...json.data.pengaturan };
-      const localPin = localStorage.getItem('aurum_pin');
-      if (Date.now() < state.pendingPinLockUntil && localPin && /^\d{6}$/.test(localPin)) {
+      const localPin = normalizePin(localStorage.getItem('aurum_pin'));
+      const serverPin = normalizePin(json.data.pengaturan.PIN);
+
+      if (Date.now() < state.pendingPinLockUntil && /^\d{6}$/.test(localPin)) {
         merged.PIN = localPin;
-      } else if (json.data.pengaturan.PIN && /^\d{6}$/.test(String(json.data.pengaturan.PIN))) {
-        merged.PIN = String(json.data.pengaturan.PIN);
-        localStorage.setItem('aurum_pin', merged.PIN);
+      } else if (/^\d{6}$/.test(serverPin)) {
+        merged.PIN = serverPin;
+        localStorage.setItem('aurum_pin', serverPin);
+      } else if (/^\d{6}$/.test(localPin)) {
+        merged.PIN = localPin;
+      } else {
+        merged.PIN = '123456';
       }
       state.pengaturan = merged;
     }
@@ -671,7 +722,7 @@ function renderReport() {
 function renderSettings() {
   document.getElementById('set-batas').value = Number(state.pengaturan.Batas_Pengeluaran).toLocaleString('id-ID');
   document.getElementById('set-target').value = Number(state.pengaturan.Target_Tabungan).toLocaleString('id-ID');
-  document.getElementById('set-pin').value = String(localStorage.getItem('aurum_pin') || state.pengaturan.PIN || '123456');
+  document.getElementById('set-pin').value = getEffectivePin();
 }
 
 function initEventListeners() {
@@ -786,7 +837,7 @@ function initEventListeners() {
 
   document.getElementById('settings-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const newPin = document.getElementById('set-pin').value.trim();
+    const newPin = normalizePin(document.getElementById('set-pin').value);
     if (!/^\d{6}$/.test(newPin)) {
       showToast('PIN harus 6 digit angka');
       return;
