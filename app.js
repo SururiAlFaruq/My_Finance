@@ -31,7 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initPinKeypad();
   initBiometrics();
   initEventListeners();
-  fetchData();
+  fetchData(true);
 });
 
 function initMonthFilter() {
@@ -180,15 +180,15 @@ async function loginWithBiometric() {
   }
 }
 
-function applyFetchedPayload(json) {
-  if (json && json.status === 'success') {
+function applyFetchedPayload(json, silentToast = false) {
+  if (json && json.status === 'success' && json.data) {
     state.transaksi = json.data.transaksi || [];
     if (json.data.pengaturan && json.data.pengaturan.PIN) {
       state.pengaturan = { ...state.pengaturan, ...json.data.pengaturan };
       localStorage.setItem('aurum_pin', state.pengaturan.PIN);
     }
     renderAll();
-    showToast('Data diperbarui');
+    if (!silentToast) showToast('Data diperbarui');
   } else {
     showToast('Server error: ' + ((json && json.message) || 'Gagal memuat'));
   }
@@ -225,27 +225,34 @@ function fetchViaJsonp(queryParams = '') {
   });
 }
 
-async function fetchData() {
-  showToast('Menyinkronkan data...');
+async function fetchData(silentToast = false) {
+  if (!silentToast) showToast('Menyinkronkan data...');
   try {
-    const res = await fetch(`${API_URL}?t=${Date.now()}`);
-    const json = await res.json();
-    applyFetchedPayload(json);
+    const jsonpData = await fetchViaJsonp('action=get');
+    applyFetchedPayload(jsonpData, silentToast);
   } catch (err) {
-    try {
-      const jsonpData = await fetchViaJsonp();
-      applyFetchedPayload(jsonpData);
-    } catch (jsonpErr) {
-      console.error('Fetch & JSONP error:', err, jsonpErr);
-      showToast('Gagal: ' + err.message);
-    }
+    console.error('Fetch error:', err);
+    showToast('Gagal memuat: ' + err.message);
   }
+}
+
+function buildPayloadQuery(payload) {
+  const parts = [`action=${encodeURIComponent(payload.action)}`];
+  if (payload.id) parts.push(`id=${encodeURIComponent(payload.id)}`);
+  if (payload.tipe) parts.push(`tipe=${encodeURIComponent(payload.tipe)}`);
+  if (payload.tanggal) parts.push(`tanggal=${encodeURIComponent(payload.tanggal)}`);
+  if (payload.dompet) parts.push(`dompet=${encodeURIComponent(payload.dompet)}`);
+  if (payload.kategori) parts.push(`kategori=${encodeURIComponent(payload.kategori)}`);
+  if (payload.nominal !== undefined) parts.push(`nominal=${encodeURIComponent(payload.nominal)}`);
+  if (payload.catatan !== undefined) parts.push(`catatan=${encodeURIComponent(payload.catatan)}`);
+  parts.push(`payload=${encodeURIComponent(JSON.stringify(payload))}`);
+  return parts.join('&');
 }
 
 async function postAction(payload) {
   showToast('Menyimpan ke server...');
-  const encoded = encodeURIComponent(JSON.stringify(payload));
-  return await fetchViaJsonp(`action=${encodeURIComponent(payload.action)}&payload=${encoded}`);
+  const query = buildPayloadQuery(payload);
+  return await fetchViaJsonp(query);
 }
 
 function renderAll() {
@@ -442,7 +449,7 @@ function initEventListeners() {
     renderBalances();
   });
 
-  document.getElementById('btn-sync').addEventListener('click', fetchData);
+  document.getElementById('btn-sync').addEventListener('click', () => fetchData(false));
   document.getElementById('btn-lock').addEventListener('click', () => {
     document.getElementById('app-container').classList.add('hidden');
     document.getElementById('pin-screen').classList.remove('hidden');
@@ -494,7 +501,8 @@ function initEventListeners() {
         showToast('Gagal simpan: ' + (resJson.message || 'Error server'));
         return;
       }
-      await fetchData();
+      showToast('Transaksi tersimpan, memuat ulang...');
+      setTimeout(() => fetchData(true), 600);
     } catch (err) {
       console.error('Submit error:', err);
       showToast('Gagal menyimpan: ' + err.message);
@@ -562,7 +570,8 @@ window.deleteTransaksi = async (id, tipe) => {
       showToast('Gagal menghapus: ' + (resJson.message || 'Error server'));
       return;
     }
-    await fetchData();
+    showToast('Transaksi dihapus');
+    setTimeout(() => fetchData(true), 600);
   } catch (err) {
     showToast('Gagal menghapus: ' + err.message);
   }
