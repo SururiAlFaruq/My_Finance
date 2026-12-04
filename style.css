@@ -590,130 +590,183 @@ body {
 }
 
 .stack-toggle-btn {
-  padding: 6px 11px;
+  padding: 6px 12px;
   border-radius: 99px;
-  border: 1px solid var(--line-gold);
-  background: rgba(196, 139, 40, 0.14);
+  border: 1px solid rgba(196, 139, 40, 0.35);
+  background: rgba(255, 253, 249, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   color: var(--gold-dark);
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
 }
 
-.iphone-stack {
+.ios-notif-stack {
   position: relative;
-  transition: all 0.28s ease;
+  transition: all 0.32s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.iphone-stack.collapsed {
-  padding-bottom: 34px;
+.ios-notif-stack.collapsed {
+  padding-bottom: 26px;
 }
 
-.iphone-stack.collapsed .notif-stack-card {
+.ios-notif-stack.collapsed .ios-notif-card {
   position: relative;
-  margin-top: -54px;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), margin 0.28s ease, opacity 0.25s ease;
+  margin-top: -58px;
+  transition:
+    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    margin-top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 0.25s ease;
 }
 
-.iphone-stack.collapsed .notif-stack-card:first-child {
+.ios-notif-stack.collapsed .ios-notif-card:first-child {
   margin-top: 0;
-  z-index: 20;
+  z-index: 30;
 }
 
-.iphone-stack.collapsed .notif-stack-card:nth-child(2) {
-  transform: scale(0.955);
+.ios-notif-stack.collapsed .ios-notif-card:nth-child(2) {
+  transform: scale(0.95) translateY(2px);
   opacity: 0.92;
-  z-index: 19;
+  z-index: 29;
 }
 
-.iphone-stack.collapsed .notif-stack-card:nth-child(3) {
-  transform: scale(0.91);
-  opacity: 0.82;
-  z-index: 18;
+.ios-notif-stack.collapsed .ios-notif-card:nth-child(3) {
+  transform: scale(0.90) translateY(4px);
+  opacity: 0.80;
+  z-index: 28;
 }
 
-.iphone-stack.collapsed .notif-stack-card:nth-child(n+4) {
+.ios-notif-stack.collapsed .ios-notif-card:nth-child(n+4) {
   display: none;
 }
 
-.iphone-stack.expanded {
+.ios-notif-stack.expanded {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
-.iphone-stack.expanded .notif-stack-card {
+.ios-notif-stack.expanded .ios-notif-card {
   margin-top: 0;
-  transform: scale(1);
+  transform: scale(1) translateY(0);
   opacity: 1;
 }
 
-.notif-stack-card {
-  background: linear-gradient(145deg, #FFFDF9 0%, #FBF2E1 100%);
-  border: 1px solid var(--line-gold);
-  border-left: 4px solid var(--cat-color, var(--gold-main));
-  border-radius: 18px;
-  padding: 13px 14px;
-  box-shadow: 0 10px 22px rgba(42, 28, 10, 0.1);
+.ios-notif-card {
+  background: rgba(255, 252, 246, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.78);
+  box-shadow:
+    0 12px 26px rgba(34, 24, 12, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  border-radius: 20px;
+  padding: 12px 14px;
   cursor: pointer;
 }
 
-.notif-top {
+.ios-notif-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+}
+
+.ios-app-badge {
+  position: relative;
+  width: 38px;
+  height: 38px;
+  border-radius: 11px;
+  background: linear-gradient(145deg, var(--notif-color, #C2593F), rgba(28, 23, 19, 0.82));
+  color: #FFFDF9;
+  font-size: 15px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 10px rgba(28, 23, 19, 0.16);
+}
+
+.ios-sub-pill {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: #FFFDF9;
+  color: var(--notif-color, #C2593F);
+  border: 1px solid rgba(28, 23, 19, 0.12);
+  font-size: 9.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.ios-notif-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ios-notif-head {
   display: flex;
   justify-content: space-between;
-  align-items: center;
-  gap: 10px;
+  align-items: baseline;
+  gap: 8px;
 }
 
-.notif-cat-wrap {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.notif-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--cat-color, var(--gold-main));
-  flex-shrink: 0;
-}
-
-.notif-title {
-  font-size: 13px;
+.ios-notif-title {
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--ink-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.notif-sub {
+.ios-notif-time {
   font-size: 11px;
+  font-weight: 600;
   color: var(--ink-muted);
-}
-
-.notif-amount {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--cat-color, var(--gold-dark));
   white-space: nowrap;
 }
 
-.notif-bar-wrap {
+.ios-notif-desc {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.ios-notif-nominal {
+  font-weight: 700;
+  color: var(--notif-color, var(--ink-dark));
+}
+
+.ios-notif-progress {
   margin-top: 8px;
+  height: 4px;
+  width: 100%;
+  border-radius: 99px;
+  background: rgba(28, 23, 19, 0.08);
+  overflow: hidden;
 }
 
-.notif-bar-wrap .progress-track {
-  margin-top: 4px;
-  height: 6px;
+.ios-notif-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--notif-color, var(--gold-main));
 }
 
-.notif-bar-wrap .progress-fill {
-  background: var(--cat-color, var(--gold-main));
-}
-
-.stack-hint-pill {
+.ios-stack-caption {
   margin-top: 10px;
   text-align: center;
-  font-size: 11px;
+  font-size: 11.5px;
   font-weight: 600;
   color: var(--ink-muted);
 }
