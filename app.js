@@ -16,7 +16,8 @@ let state = {
   isPrivacyHidden: false,
   selectedType: 'pengeluaran',
   enteredPin: '',
-  isSyncing: false
+  isSyncing: false,
+  pendingPinLockUntil: 0
 };
 
 let isStackExpanded = false;
@@ -47,7 +48,9 @@ function initMonthFilter() {
 
 function initPinKeypad() {
   const savedPin = localStorage.getItem('aurum_pin');
-  if (savedPin) state.pengaturan.PIN = savedPin;
+  if (savedPin && /^\d{6}$/.test(savedPin)) {
+    state.pengaturan.PIN = savedPin;
+  }
 
   document.querySelectorAll('.keypad button[data-key]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -85,7 +88,8 @@ function unlockApp() {
 }
 
 function verifyPin() {
-  if (state.enteredPin === String(state.pengaturan.PIN)) {
+  const activePin = String(localStorage.getItem('aurum_pin') || state.pengaturan.PIN || '123456');
+  if (state.enteredPin === activePin) {
     unlockApp();
   } else {
     const dotsBox = document.getElementById('pin-dots');
@@ -196,9 +200,16 @@ async function loginWithBiometric() {
 function applyFetchedPayload(json, silentToast = false) {
   if (json && json.status === 'success' && json.data) {
     state.transaksi = json.data.transaksi || [];
-    if (json.data.pengaturan && json.data.pengaturan.PIN) {
-      state.pengaturan = { ...state.pengaturan, ...json.data.pengaturan };
-      localStorage.setItem('aurum_pin', state.pengaturan.PIN);
+    if (json.data.pengaturan) {
+      const merged = { ...state.pengaturan, ...json.data.pengaturan };
+      const localPin = localStorage.getItem('aurum_pin');
+      if (Date.now() < state.pendingPinLockUntil && localPin && /^\d{6}$/.test(localPin)) {
+        merged.PIN = localPin;
+      } else if (json.data.pengaturan.PIN && /^\d{6}$/.test(String(json.data.pengaturan.PIN))) {
+        merged.PIN = String(json.data.pengaturan.PIN);
+        localStorage.setItem('aurum_pin', merged.PIN);
+      }
+      state.pengaturan = merged;
     }
     renderAll();
     if (!silentToast) showToast('Data tersinkron');
@@ -266,7 +277,7 @@ function buildPayloadQuery(payload) {
   return parts.join('&');
 }
 
-function syncMutationBackground(payload, onErrorRollback = null) {
+function syncMutationBackground(payload, onErrorRollback = null, resyncDelay = 500) {
   const query = buildPayloadQuery(payload);
   fetchViaJsonp(query)
     .then((resJson) => {
@@ -275,7 +286,7 @@ function syncMutationBackground(payload, onErrorRollback = null) {
         showToast('Gagal simpan ke Sheet: ' + (resJson.message || 'Error'));
         return;
       }
-      setTimeout(() => fetchData(true), 400);
+      setTimeout(() => fetchData(true), resyncDelay);
     })
     .catch((err) => {
       console.error('Background sync error:', err);
@@ -512,7 +523,7 @@ function renderReport() {
 function renderSettings() {
   document.getElementById('set-batas').value = Number(state.pengaturan.Batas_Pengeluaran).toLocaleString('id-ID');
   document.getElementById('set-target').value = Number(state.pengaturan.Target_Tabungan).toLocaleString('id-ID');
-  document.getElementById('set-pin').value = state.pengaturan.PIN;
+  document.getElementById('set-pin').value = String(localStorage.getItem('aurum_pin') || state.pengaturan.PIN || '123456');
 }
 
 function initEventListeners() {
@@ -625,6 +636,7 @@ function initEventListeners() {
     }
 
     const prevSettings = { ...state.pengaturan };
+    const prevLocalPin = localStorage.getItem('aurum_pin');
     const updated = {
       Batas_Pengeluaran: String(parseRupiah(document.getElementById('set-batas').value)),
       Target_Tabungan: String(parseRupiah(document.getElementById('set-target').value)),
@@ -632,16 +644,20 @@ function initEventListeners() {
     };
 
     state.pengaturan = updated;
+    state.pendingPinLockUntil = Date.now() + 8000;
     localStorage.setItem('aurum_pin', newPin);
     renderAll();
-    showToast('Pengaturan disimpan');
+    showToast('PIN & pengaturan disimpan');
 
     syncMutationBackground(
       { action: 'update_settings', pengaturan: updated },
       () => {
         state.pengaturan = prevSettings;
+        state.pendingPinLockUntil = 0;
+        if (prevLocalPin) localStorage.setItem('aurum_pin', prevLocalPin);
         renderAll();
-      }
+      },
+      1200
     );
   });
 }
