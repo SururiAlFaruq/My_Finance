@@ -42,7 +42,6 @@ function initMonthFilter() {
   document.getElementById('trx-tanggal').value = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
 }
 
-// --- SISTEM PIN ---
 function initPinKeypad() {
   const savedPin = localStorage.getItem('aurum_pin');
   if (savedPin) state.pengaturan.PIN = savedPin;
@@ -97,7 +96,6 @@ function verifyPin() {
   }
 }
 
-// --- BIOMETRIK / SIDIK JARI (WEBAUTHN) ---
 function bufToB64(buffer) {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)));
 }
@@ -182,26 +180,64 @@ async function loginWithBiometric() {
   }
 }
 
-// --- API SYNC ---
+function applyFetchedPayload(json) {
+  if (json && json.status === 'success') {
+    state.transaksi = json.data.transaksi || [];
+    if (json.data.pengaturan && json.data.pengaturan.PIN) {
+      state.pengaturan = { ...state.pengaturan, ...json.data.pengaturan };
+      localStorage.setItem('aurum_pin', state.pengaturan.PIN);
+    }
+    renderAll();
+    showToast('Data diperbarui');
+  } else {
+    showToast('Server error: ' + ((json && json.message) || 'Gagal memuat'));
+  }
+}
+
+function fetchViaJsonp() {
+  return new Promise((resolve, reject) => {
+    const cbName = 'aurumCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+    const script = document.createElement('script');
+    const timer = setTimeout(() => {
+      cleanup();
+      reject(new Error('Timeout JSONP'));
+    }, 12000);
+
+    function cleanup() {
+      clearTimeout(timer);
+      delete window[cbName];
+      if (script.parentNode) script.parentNode.removeChild(script);
+    }
+
+    window[cbName] = (data) => {
+      cleanup();
+      resolve(data);
+    };
+
+    script.onerror = () => {
+      cleanup();
+      reject(new Error('Script JSONP gagal dimuat'));
+    };
+
+    script.src = `${API_URL}?callback=${encodeURIComponent(cbName)}&t=${Date.now()}`;
+    document.body.appendChild(script);
+  });
+}
+
 async function fetchData() {
+  showToast('Menyinkronkan data...');
   try {
-    showToast('Menyinkronkan data...');
     const res = await fetch(`${API_URL}?t=${Date.now()}`);
     const json = await res.json();
-    if (json.status === 'success') {
-      state.transaksi = json.data.transaksi || [];
-      if (json.data.pengaturan && json.data.pengaturan.PIN) {
-        state.pengaturan = { ...state.pengaturan, ...json.data.pengaturan };
-        localStorage.setItem('aurum_pin', state.pengaturan.PIN);
-      }
-      renderAll();
-      showToast('Data diperbarui');
-    } else {
-      showToast('Server error: ' + (json.message || 'Gagal memuat'));
-    }
+    applyFetchedPayload(json);
   } catch (err) {
-    console.error('Fetch error:', err);
-    showToast('Gagal: ' + err.message);
+    try {
+      const jsonpData = await fetchViaJsonp();
+      applyFetchedPayload(jsonpData);
+    } catch (jsonpErr) {
+      console.error('Fetch & JSONP error:', err, jsonpErr);
+      showToast('Gagal: ' + err.message);
+    }
   }
 }
 
@@ -214,7 +250,6 @@ async function postAction(payload) {
   return await res.json();
 }
 
-// --- RENDERING ---
 function renderAll() {
   renderBalances();
   renderTransactions();
@@ -384,7 +419,6 @@ function renderSettings() {
   document.getElementById('set-pin').value = state.pengaturan.PIN;
 }
 
-// --- EVENT LISTENERS & CRUD ---
 function initEventListeners() {
   document.querySelectorAll('.money-input').forEach((input) => {
     input.addEventListener('input', (e) => {
