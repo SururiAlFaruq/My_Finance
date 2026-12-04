@@ -2,8 +2,10 @@
 <html lang="id">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#FAF7F0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#FBF8F1" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>Aurum Ledger — Keuangan Pribadi</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -13,13 +15,17 @@
 </head>
 <body>
 
-  <!-- LAYAR KUNCI PIN -->
+  <!-- LAYAR KUNCI PIN & BIOMETRIK -->
   <div id="pin-screen" class="pin-overlay">
     <div class="pin-box">
       <div class="brand-emblem">◈</div>
       <h1 class="brand-title">AURUM LEDGER</h1>
-      <p class="pin-subtitle" id="pin-status">Masukkan 6 Digit PIN Keamanan</p>
-      
+      <p class="pin-subtitle" id="pin-status">Masukkan 6 Digit PIN atau Sidik Jari</p>
+
+      <button type="button" id="btn-biometric-login" class="bio-trigger hidden">
+        <span>指纹 / Sidik Jari</span>
+      </button>
+
       <div class="pin-dots" id="pin-dots">
         <span></span><span></span><span></span><span></span><span></span><span></span>
       </div>
@@ -44,8 +50,6 @@
 
   <!-- APLIKASI UTAMA -->
   <div id="app-container" class="app-wrapper hidden">
-    
-    <!-- Header -->
     <header class="top-bar">
       <div>
         <span class="app-eyebrow">PRIVATE WEALTH</span>
@@ -57,7 +61,6 @@
       </div>
     </header>
 
-    <!-- KARTU SALDO -->
     <section class="wealth-card">
       <div class="card-glow"></div>
       <div class="card-top">
@@ -65,8 +68,7 @@
         <button id="btn-toggle-privacy" class="privacy-btn" aria-label="Sembunyikan Saldo">👁</button>
       </div>
       <div class="balance-amount" id="total-saldo" data-raw="Rp 0">Rp 0</div>
-      
-      <!-- Rincian Dompet -->
+
       <div class="wallet-pills">
         <div class="wallet-pill">
           <span>Tunai</span>
@@ -101,16 +103,13 @@
       </div>
     </section>
 
-    <!-- NAVIGASI TAB -->
     <nav class="nav-tabs">
       <button class="nav-btn active" data-tab="tab-transaksi">Riwayat</button>
       <button class="nav-btn" data-tab="tab-laporan">Laporan Bulanan</button>
       <button class="nav-btn" data-tab="tab-target">Target & PIN</button>
     </nav>
 
-    <!-- TAB 1: RIWAYAT & PROGRESS ANGGARAN -->
     <main id="tab-transaksi" class="tab-content active">
-      <!-- Progress Bar Batas Pengeluaran -->
       <div class="glass-panel budget-panel">
         <div class="panel-header">
           <span>Batas Pengeluaran Bulan Ini</span>
@@ -125,7 +124,6 @@
         </div>
       </div>
 
-      <!-- Filter Cepat -->
       <div class="filter-bar">
         <input type="month" id="filter-bulan" class="input-glass" />
         <select id="filter-tipe" class="input-glass">
@@ -135,13 +133,11 @@
         </select>
       </div>
 
-      <!-- Daftar Transaksi -->
       <div id="transaction-list" class="transaction-list">
         <div class="empty-state">Memuat data keuangan...</div>
       </div>
     </main>
 
-    <!-- TAB 2: LAPORAN BULANAN -->
     <main id="tab-laporan" class="tab-content">
       <div class="glass-panel">
         <div class="panel-header">
@@ -174,9 +170,7 @@
       </div>
     </main>
 
-    <!-- TAB 3: TARGET TABUNGAN, BATAS ANGGARAN & PIN -->
     <main id="tab-target" class="tab-content">
-      <!-- Target Tabungan -->
       <div class="glass-panel">
         <div class="panel-header">
           <h3>Target Tabungan Utama</h3>
@@ -191,10 +185,18 @@
         </div>
       </div>
 
-      <!-- Form Pengaturan -->
+      <div class="glass-panel form-stack">
+        <h3 class="section-subtitle">Biometrik Perangkat</h3>
+        <p class="bio-desc">Aktifkan sidik jari / biometrik di HP ini agar buka kunci lebih cepat tanpa mengetik PIN.</p>
+        <div class="bio-actions">
+          <button type="button" id="btn-enable-biometric" class="btn-outline-gold">Aktifkan Sidik Jari</button>
+          <button type="button" id="btn-disable-biometric" class="btn-ghost-muted">Nonaktifkan</button>
+        </div>
+      </div>
+
       <form id="settings-form" class="glass-panel form-stack">
         <h3 class="section-subtitle">Konfigurasi Anggaran & Keamanan</h3>
-        
+
         <label class="form-label">Batas Pengeluaran Bulanan (Rp)</label>
         <input type="text" id="set-batas" class="input-glass money-input" inputmode="numeric" required />
 
@@ -202,17 +204,15 @@
         <input type="text" id="set-target" class="input-glass money-input" inputmode="numeric" required />
 
         <label class="form-label">Ubah PIN Akses (6 Digit Angka)</label>
-        <input type="password" id="set-pin" class="input-glass" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="Biarkan tetap jika tidak diubah" required />
+        <input type="password" id="set-pin" class="input-glass" maxlength="6" pattern="\d{6}" inputmode="numeric" required />
 
         <button type="submit" class="btn-gold">Simpan Pengaturan</button>
       </form>
     </main>
 
-    <!-- TOMBOL TAMBAH TRANSAKSI (FAB) -->
     <button id="fab-add" class="fab-gold" aria-label="Catat Transaksi">+</button>
   </div>
 
-  <!-- MODAL INPUT / EDIT TRANSAKSI -->
   <div id="modal-transaksi" class="modal-backdrop hidden">
     <div class="modal-card">
       <div class="modal-header">
@@ -257,7 +257,6 @@
     </div>
   </div>
 
-  <!-- TOAST NOTIFICATION -->
   <div id="toast" class="toast hidden"></div>
 
   <script src="app.js"></script>

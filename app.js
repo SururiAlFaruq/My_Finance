@@ -1,4 +1,5 @@
-const API_URL = 'https://docs.google.com/spreadsheets/d/1uuXNZvQrATRshzMpLcZ07H3aKMzTNBypSHte75U8Zwc/edit?gid=0#gid=0';
+const API_URL = 'https://script.google.com/macros/s/AKfycbybmLegzQHn0ohhoQ9eErq5-dm75fcEe00qrDlLG7_Nk2uyv7C0j609Eu0YoRuJZy_E/exec';
+const BIO_CRED_KEY = 'aurum_bio_cred_id';
 
 const KATEGORI_MAP = {
   pengeluaran: ['Makan & Minum', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Kebutuhan Kerja', 'Hiburan', 'Kesehatan', 'Lainnya'],
@@ -17,7 +18,6 @@ let state = {
   enteredPin: ''
 };
 
-// --- FORMATTER ---
 const formatRupiah = (angka) => {
   const num = Number(angka) || 0;
   const prefix = num < 0 ? '-Rp ' : 'Rp ';
@@ -29,6 +29,7 @@ const parseRupiah = (str) => Number(String(str).replace(/\D/g, '')) || 0;
 document.addEventListener('DOMContentLoaded', () => {
   initMonthFilter();
   initPinKeypad();
+  initBiometrics();
   initEventListeners();
   fetchData();
 });
@@ -74,12 +75,16 @@ function updatePinDots() {
   });
 }
 
+function unlockApp() {
+  document.getElementById('pin-screen').classList.add('hidden');
+  document.getElementById('app-container').classList.remove('hidden');
+  state.enteredPin = '';
+  updatePinDots();
+}
+
 function verifyPin() {
   if (state.enteredPin === String(state.pengaturan.PIN)) {
-    document.getElementById('pin-screen').classList.add('hidden');
-    document.getElementById('app-container').classList.remove('hidden');
-    state.enteredPin = '';
-    updatePinDots();
+    unlockApp();
   } else {
     const dotsBox = document.getElementById('pin-dots');
     dotsBox.classList.add('shake');
@@ -89,6 +94,88 @@ function verifyPin() {
       state.enteredPin = '';
       updatePinDots();
     }, 400);
+  }
+}
+
+// --- BIOMETRIK / SIDIK JARI (WEBAUTHN) ---
+function bufToB64(buffer) {
+  return btoa(String.fromCharCode(...new Uint8Array(buffer)));
+}
+
+function b64ToBuf(b64) {
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+}
+
+function initBiometrics() {
+  const credId = localStorage.getItem(BIO_CRED_KEY);
+  const bioBtn = document.getElementById('btn-biometric-login');
+  if (window.PublicKeyCredential && credId) {
+    bioBtn.classList.remove('hidden');
+  }
+
+  bioBtn.addEventListener('click', loginWithBiometric);
+
+  document.getElementById('btn-enable-biometric').addEventListener('click', async () => {
+    if (!window.PublicKeyCredential) {
+      showToast('Perangkat/browser tidak mendukung biometrik web');
+      return;
+    }
+    try {
+      const challenge = crypto.getRandomValues(new Uint8Array(32));
+      const userId = crypto.getRandomValues(new Uint8Array(16));
+      const credential = await navigator.credentials.create({
+        publicKey: {
+          challenge,
+          rp: { name: 'Aurum Ledger' },
+          user: {
+            id: userId,
+            name: 'aurum-owner@local',
+            displayName: 'Pemilik Aurum Ledger'
+          },
+          pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+          authenticatorSelection: {
+            authenticatorAttachment: 'platform',
+            userVerification: 'required'
+          },
+          timeout: 60000
+        }
+      });
+      if (credential) {
+        localStorage.setItem(BIO_CRED_KEY, bufToB64(credential.rawId));
+        bioBtn.classList.remove('hidden');
+        showToast('Sidik jari / biometrik aktif di perangkat ini');
+      }
+    } catch (err) {
+      showToast('Aktivasi sidik jari dibatalkan atau gagal');
+    }
+  });
+
+  document.getElementById('btn-disable-biometric').addEventListener('click', () => {
+    localStorage.removeItem(BIO_CRED_KEY);
+    bioBtn.classList.add('hidden');
+    showToast('Sidik jari dinonaktifkan');
+  });
+}
+
+async function loginWithBiometric() {
+  const credId = localStorage.getItem(BIO_CRED_KEY);
+  if (!credId || !window.PublicKeyCredential) return;
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const assertion = await navigator.credentials.get({
+      publicKey: {
+        challenge,
+        allowCredentials: [{ id: b64ToBuf(credId), type: 'public-key' }],
+        userVerification: 'required',
+        timeout: 60000
+      }
+    });
+    if (assertion) {
+      unlockApp();
+      showToast('Terbuka dengan biometrik');
+    }
+  } catch (err) {
+    showToast('Verifikasi sidik jari gagal');
   }
 }
 
@@ -156,7 +243,6 @@ function renderBalances() {
   setMoneyText('month-income', bulanMasuk);
   setMoneyText('month-expense', bulanKeluar);
 
-  // Progress Batas Pengeluaran
   const batas = Number(state.pengaturan.Batas_Pengeluaran) || 3000000;
   const pctBudget = Math.min(Math.round((bulanKeluar / batas) * 100), 100);
   const barEl = document.getElementById('budget-bar');
@@ -166,7 +252,6 @@ function renderBalances() {
   document.getElementById('budget-used').textContent = 'Terpakai: ' + formatRupiah(bulanKeluar);
   document.getElementById('budget-limit').textContent = 'Batas: ' + formatRupiah(batas);
 
-  // Progress Target Tabungan
   const target = Number(state.pengaturan.Target_Tabungan) || 5000000;
   const pctSaving = Math.max(0, Math.min(Math.round((saldoBersih / target) * 100), 100));
   document.getElementById('saving-bar').style.width = pctSaving + '%';
@@ -226,7 +311,6 @@ function renderReport() {
   const selectedMonth = document.getElementById('filter-bulan').value;
   document.getElementById('report-month-label').textContent = selectedMonth;
 
-  // Hitung bulan sebelumnya
   const [y, m] = selectedMonth.split('-').map(Number);
   const prevDate = new Date(y, m - 2, 1);
   const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
@@ -290,9 +374,7 @@ function renderSettings() {
   document.getElementById('set-pin').value = state.pengaturan.PIN;
 }
 
-// --- EVENT LISTENERS & CRUD ---
 function initEventListeners() {
-  // Format ribuan otomatis
   document.querySelectorAll('.money-input').forEach(input => {
     input.addEventListener('input', (e) => {
       const raw = parseRupiah(e.target.value);
@@ -300,7 +382,6 @@ function initEventListeners() {
     });
   });
 
-  // Tab navigasi
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
@@ -310,24 +391,21 @@ function initEventListeners() {
     });
   });
 
-  // Filter bulan & tipe
   document.getElementById('filter-bulan').addEventListener('change', renderAll);
   document.getElementById('filter-tipe').addEventListener('change', renderTransactions);
 
-  // Privacy Toggle
   document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
     state.isPrivacyHidden = !state.isPrivacyHidden;
     renderBalances();
   });
 
-  // Sync & Lock
   document.getElementById('btn-sync').addEventListener('click', fetchData);
   document.getElementById('btn-lock').addEventListener('click', () => {
     document.getElementById('app-container').classList.add('hidden');
     document.getElementById('pin-screen').classList.remove('hidden');
+    document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau Sidik Jari';
   });
 
-  // Modal Tambah
   document.getElementById('fab-add').addEventListener('click', () => {
     document.getElementById('trx-id').value = '';
     document.getElementById('modal-title').textContent = 'Catat Transaksi Baru';
@@ -341,12 +419,10 @@ function initEventListeners() {
     document.getElementById('modal-transaksi').classList.add('hidden');
   });
 
-  // Switch Tipe Pemasukan / Pengeluaran
   document.querySelectorAll('.type-btn').forEach(btn => {
     btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
   });
 
-  // Submit Transaksi (Tambah / Edit)
   document.getElementById('transaksi-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const id = document.getElementById('trx-id').value;
@@ -366,7 +442,6 @@ function initEventListeners() {
     await fetchData();
   });
 
-  // Submit Pengaturan
   document.getElementById('settings-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const newPin = document.getElementById('set-pin').value.trim();
@@ -426,7 +501,6 @@ function showToast(msg) {
   window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
 }
 
-// Registrasi Service Worker PWA
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.register('sw.js').catch(() => {});
 }
