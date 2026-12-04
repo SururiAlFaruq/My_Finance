@@ -15,6 +15,7 @@
   --slate-blue: #3B648C;
   --line-soft: rgba(28, 23, 19, 0.1);
   --line-gold: rgba(196, 139, 40, 0.28);
+  --ease-ios: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 * {
@@ -115,7 +116,7 @@ body {
   border-radius: 50%;
   border: 1.5px solid var(--gold-main);
   background: transparent;
-  transition: all 0.2s ease;
+  transition: all 0.2s var(--ease-ios);
 }
 
 .pin-dots span.filled {
@@ -369,7 +370,7 @@ body {
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
-  transition: all 0.2s ease;
+  transition: all 0.2s var(--ease-ios);
 }
 
 .nav-btn.active {
@@ -437,7 +438,7 @@ body {
   height: 100%;
   background: linear-gradient(90deg, var(--gold-main), var(--terracotta));
   border-radius: 99px;
-  transition: width 0.4s ease, background 0.3s ease;
+  transition: width 0.4s var(--ease-ios), background 0.3s ease;
 }
 
 .progress-fill.warning {
@@ -448,12 +449,12 @@ body {
   background: linear-gradient(90deg, #9E2A1C, var(--terracotta));
 }
 
-/* --- FILTER & TRANSAKSI --- */
+/* --- FILTER & TRANSAKSI SWIPE ALA IPHONE --- */
 .filter-bar {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin-bottom: 14px;
+  margin-bottom: 10px;
 }
 
 .input-glass {
@@ -473,28 +474,145 @@ body {
   box-shadow: 0 0 0 3px rgba(196, 139, 40, 0.16);
 }
 
+.trx-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  padding: 0 2px;
+}
+
+.trx-hint-text {
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+
 .transaction-list {
   display: flex;
   flex-direction: column;
   gap: 10px;
 }
 
+.transaction-list.ios-notif-stack.collapsed {
+  padding-bottom: 24px;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item {
+  position: relative;
+  margin-top: -54px;
+  transition:
+    transform 0.34s var(--ease-ios),
+    margin-top 0.34s var(--ease-ios),
+    opacity 0.25s ease;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:first-child {
+  margin-top: 0;
+  z-index: 30;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:nth-child(2) {
+  transform: scale(0.955) translateY(2px);
+  opacity: 0.92;
+  z-index: 29;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:nth-child(3) {
+  transform: scale(0.91) translateY(4px);
+  opacity: 0.8;
+  z-index: 28;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:nth-child(n+4) {
+  display: none;
+}
+
+.swipe-item {
+  position: relative;
+  overflow: hidden;
+  border-radius: 18px;
+  background: transparent;
+}
+
+.swipe-actions-tray {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 4px;
+  z-index: 1;
+}
+
+.swipe-action-btn {
+  border: none;
+  border-radius: 14px;
+  padding: 0 14px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FFFDF9;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.16s var(--ease-ios), opacity 0.2s ease;
+}
+
+.swipe-action-btn:active {
+  transform: scale(0.94);
+}
+
+.swipe-action-btn.edit {
+  background: linear-gradient(135deg, #C48B28 0%, #9E6C14 100%);
+}
+
+.swipe-action-btn.delete {
+  background: linear-gradient(135deg, #C2593F 0%, #94341D 100%);
+}
+
 .trx-card {
+  position: relative;
+  z-index: 2;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  background: linear-gradient(180deg, var(--surface-1) 0%, #FDF7EC 100%);
-  border: 1px solid var(--line-soft);
-  border-left: 3.5px solid var(--gold-main);
-  border-radius: 16px;
-  padding: 13px 14px;
-  box-shadow: 0 6px 16px rgba(54, 37, 14, 0.05);
+  background: rgba(255, 252, 246, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  border-left: 4px solid var(--gold-main);
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow:
+    0 10px 22px rgba(34, 24, 12, 0.09),
+    inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  touch-action: pan-y;
+  user-select: none;
+  will-change: transform;
+  transition: transform 0.34s var(--ease-ios), box-shadow 0.25s ease;
+}
+
+.trx-card.dragging {
+  transition: none;
+  box-shadow: 0 14px 28px rgba(34, 24, 12, 0.14);
+}
+
+.trx-card.income-card {
+  border-left-color: var(--teal);
+}
+
+.trx-card.expense-card {
+  border-left-color: var(--terracotta);
 }
 
 .trx-left {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 11px;
+  min-width: 0;
 }
 
 .trx-badge {
@@ -505,25 +623,47 @@ body {
   place-items: center;
   font-size: 15px;
   font-weight: 700;
-  background: rgba(196, 139, 40, 0.12);
-  border: 1px solid var(--line-gold);
-  color: var(--gold-dark);
+  flex-shrink: 0;
+}
+
+.trx-card.income-card .trx-badge {
+  background: rgba(29, 122, 110, 0.14);
+  border: 1px solid rgba(29, 122, 110, 0.28);
+  color: var(--teal);
+}
+
+.trx-card.expense-card .trx-badge {
+  background: rgba(194, 89, 63, 0.14);
+  border: 1px solid rgba(194, 89, 63, 0.28);
+  color: var(--terracotta);
+}
+
+.trx-info {
+  min-width: 0;
 }
 
 .trx-info h4 {
   font-size: 13.5px;
   font-weight: 700;
   color: var(--ink-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .trx-meta {
   font-size: 11px;
   color: var(--ink-muted);
   margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .trx-right {
   text-align: right;
+  flex-shrink: 0;
+  margin-left: 10px;
 }
 
 .trx-amount {
@@ -531,28 +671,12 @@ body {
   font-weight: 700;
 }
 
-.trx-actions {
-  margin-top: 6px;
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.mini-btn {
-  background: var(--bg-warm);
-  border: 1px solid var(--line-soft);
-  color: var(--ink-dark);
-  font-size: 11px;
-  font-weight: 600;
-  padding: 3px 8px;
-  border-radius: 7px;
-  cursor: pointer;
-}
-
-.mini-btn.del:hover {
-  border-color: var(--terracotta);
-  color: var(--terracotta);
-  background: rgba(194, 89, 63, 0.12);
+.trx-swipe-cue {
+  display: block;
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin-top: 3px;
+  opacity: 0.78;
 }
 
 /* --- LAPORAN & NOTIFIKASI TUMPUK ALA IPHONE --- */
@@ -593,18 +717,23 @@ body {
   padding: 6px 12px;
   border-radius: 99px;
   border: 1px solid rgba(196, 139, 40, 0.35);
-  background: rgba(255, 253, 249, 0.78);
+  background: rgba(255, 253, 249, 0.82);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);
   color: var(--gold-dark);
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
+  transition: transform 0.16s var(--ease-ios), background 0.2s ease;
+}
+
+.stack-toggle-btn:active {
+  transform: scale(0.95);
 }
 
 .ios-notif-stack {
   position: relative;
-  transition: all 0.32s cubic-bezier(0.22, 1, 0.36, 1);
+  transition: all 0.34s var(--ease-ios);
 }
 
 .ios-notif-stack.collapsed {
@@ -615,8 +744,8 @@ body {
   position: relative;
   margin-top: -58px;
   transition:
-    transform 0.32s cubic-bezier(0.22, 1, 0.36, 1),
-    margin-top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.34s var(--ease-ios),
+    margin-top 0.34s var(--ease-ios),
     opacity 0.25s ease;
 }
 
@@ -664,6 +793,8 @@ body {
   border-radius: 20px;
   padding: 12px 14px;
   cursor: pointer;
+  touch-action: pan-y;
+  transition: transform 0.34s var(--ease-ios), box-shadow 0.25s ease;
 }
 
 .ios-notif-row {
@@ -761,6 +892,7 @@ body {
   height: 100%;
   border-radius: 99px;
   background: var(--notif-color, var(--gold-main));
+  transition: width 0.38s var(--ease-ios);
 }
 
 .ios-stack-caption {
