@@ -19,6 +19,8 @@ let state = {
   isSyncing: false
 };
 
+let isStackExpanded = false;
+
 const formatRupiah = (angka) => {
   const num = Number(angka) || 0;
   const prefix = num < 0 ? '-Rp ' : 'Rp ';
@@ -382,6 +384,11 @@ function renderTransactions() {
   }).join('');
 }
 
+window.toggleExpenseStack = () => {
+  isStackExpanded = !isStackExpanded;
+  renderReport();
+};
+
 function renderReport() {
   const selectedMonth = document.getElementById('filter-bulan').value;
   document.getElementById('report-month-label').textContent = selectedMonth;
@@ -423,26 +430,68 @@ function renderReport() {
 
   const breakdownEl = document.getElementById('category-breakdown');
   const sortedCat = Object.entries(perKategori).sort((a, b) => b[1] - a[1]);
+  const panel = breakdownEl.closest('.glass-panel');
+  const titleEl = panel ? panel.querySelector('.section-subtitle') : null;
+
+  if (panel && titleEl && !panel.querySelector('.breakdown-header-row')) {
+    const headerRow = document.createElement('div');
+    headerRow.className = 'breakdown-header-row';
+    const toggleBtn = document.createElement('button');
+    toggleBtn.type = 'button';
+    toggleBtn.id = 'btn-toggle-stack';
+    toggleBtn.className = 'stack-toggle-btn';
+    toggleBtn.textContent = 'Mekarkan';
+    toggleBtn.addEventListener('click', window.toggleExpenseStack);
+    headerRow.appendChild(titleEl);
+    headerRow.appendChild(toggleBtn);
+    panel.insertBefore(headerRow, breakdownEl);
+  }
+
+  const toggleBtn = document.getElementById('btn-toggle-stack');
+  if (toggleBtn) {
+    toggleBtn.textContent = isStackExpanded ? 'Tumpuk' : 'Mekarkan';
+    toggleBtn.classList.toggle('hidden', sortedCat.length <= 1);
+  }
 
   if (sortedCat.length === 0) {
+    breakdownEl.className = 'breakdown-list';
     breakdownEl.innerHTML = `<div class="empty-state">Tidak ada pengeluaran bulan ini.</div>`;
     return;
   }
 
-  breakdownEl.innerHTML = sortedCat.map(([kat, val]) => {
+  const palette = ['#C2593F', '#C48B28', '#1D7A6E', '#3B648C', '#7A4E7D', '#D4882A'];
+  breakdownEl.className = `breakdown-list iphone-stack ${isStackExpanded ? 'expanded' : 'collapsed'}`;
+
+  const cardsHtml = sortedCat.map(([kat, val], idx) => {
     const pct = Math.round((val / keluar) * 100);
+    const color = palette[idx % palette.length];
     return `
-      <div class="breakdown-item">
-        <div class="breakdown-top">
-          <span>${kat} (${pct}%)</span>
-          <strong class="gold-text">${formatRupiah(val)}</strong>
+      <div class="notif-stack-card" style="--cat-color: ${color}" onclick="window.toggleExpenseStack()">
+        <div class="notif-top">
+          <div class="notif-cat-wrap">
+            <span class="notif-dot"></span>
+            <div>
+              <div class="notif-title">${kat}</div>
+              <div class="notif-sub">${pct}% dari total pengeluaran</div>
+            </div>
+          </div>
+          <div class="notif-amount">${formatRupiah(val)}</div>
         </div>
-        <div class="progress-track">
-          <div class="progress-fill" style="width: ${pct}%"></div>
+        <div class="notif-bar-wrap">
+          <div class="progress-track">
+            <div class="progress-fill" style="width: ${pct}%"></div>
+          </div>
         </div>
       </div>
     `;
   }).join('');
+
+  const extraCount = Math.max(0, sortedCat.length - 1);
+  const hintHtml = !isStackExpanded && extraCount > 0
+    ? `<div class="stack-hint-pill">Ketuk tumpukan untuk melihat ${extraCount} kategori lainnya</div>`
+    : '';
+
+  breakdownEl.innerHTML = cardsHtml + hintHtml;
 }
 
 function renderSettings() {
