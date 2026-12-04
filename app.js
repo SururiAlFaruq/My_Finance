@@ -47,7 +47,7 @@ function initPinKeypad() {
   const savedPin = localStorage.getItem('aurum_pin');
   if (savedPin) state.pengaturan.PIN = savedPin;
 
-  document.querySelectorAll('.keypad button[data-key]').forEach(btn => {
+  document.querySelectorAll('.keypad button[data-key]').forEach((btn) => {
     btn.addEventListener('click', () => {
       if (state.enteredPin.length < 6) {
         state.enteredPin += btn.dataset.key;
@@ -103,7 +103,7 @@ function bufToB64(buffer) {
 }
 
 function b64ToBuf(b64) {
-  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
 function initBiometrics() {
@@ -132,7 +132,10 @@ function initBiometrics() {
             name: 'aurum-owner@local',
             displayName: 'Pemilik Aurum Ledger'
           },
-          pubKeyCredParams: [{ alg: -7, type: 'public-key' }, { alg: -257, type: 'public-key' }],
+          pubKeyCredParams: [
+            { alg: -7, type: 'public-key' },
+            { alg: -257, type: 'public-key' }
+          ],
           authenticatorSelection: {
             authenticatorAttachment: 'platform',
             userVerification: 'required'
@@ -183,7 +186,7 @@ async function loginWithBiometric() {
 async function fetchData() {
   try {
     showToast('Menyinkronkan data...');
-    const res = await fetch(API_URL);
+    const res = await fetch(`${API_URL}?t=${Date.now()}`);
     const json = await res.json();
     if (json.status === 'success') {
       state.transaksi = json.data.transaksi || [];
@@ -193,9 +196,12 @@ async function fetchData() {
       }
       renderAll();
       showToast('Data diperbarui');
+    } else {
+      showToast('Server error: ' + (json.message || 'Gagal memuat'));
     }
   } catch (err) {
-    showToast('Mode offline / Gagal terhubung ke Sheets');
+    console.error('Fetch error:', err);
+    showToast('Gagal: ' + err.message);
   }
 }
 
@@ -218,11 +224,13 @@ function renderAll() {
 
 function renderBalances() {
   const selectedMonth = document.getElementById('filter-bulan').value;
-  let totalMasuk = 0, totalKeluar = 0;
-  let bulanMasuk = 0, bulanKeluar = 0;
+  let totalMasuk = 0;
+  let totalKeluar = 0;
+  let bulanMasuk = 0;
+  let bulanKeluar = 0;
   const dompetSaldo = { Tunai: 0, Bank: 0, 'E-Wallet': 0 };
 
-  state.transaksi.forEach(t => {
+  state.transaksi.forEach((t) => {
     const nom = Number(t.nominal) || 0;
     if (t.tipe === 'pemasukan') {
       totalMasuk += nom;
@@ -273,8 +281,8 @@ function renderTransactions() {
   const filterTipe = document.getElementById('filter-tipe').value;
 
   const filtered = state.transaksi
-    .filter(t => t.tanggal.startsWith(filterBulan))
-    .filter(t => filterTipe === 'semua' || t.tipe === filterTipe)
+    .filter((t) => t.tanggal.startsWith(filterBulan))
+    .filter((t) => filterTipe === 'semua' || t.tipe === filterTipe)
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
   if (filtered.length === 0) {
@@ -282,7 +290,7 @@ function renderTransactions() {
     return;
   }
 
-  container.innerHTML = filtered.map(t => {
+  container.innerHTML = filtered.map((t) => {
     const isInc = t.tipe === 'pemasukan';
     return `
       <div class="trx-card">
@@ -315,10 +323,12 @@ function renderReport() {
   const prevDate = new Date(y, m - 2, 1);
   const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
 
-  let masuk = 0, keluar = 0, keluarLalu = 0;
+  let masuk = 0;
+  let keluar = 0;
+  let keluarLalu = 0;
   const perKategori = {};
 
-  state.transaksi.forEach(t => {
+  state.transaksi.forEach((t) => {
     const nom = Number(t.nominal) || 0;
     if (t.tanggal.startsWith(selectedMonth)) {
       if (t.tipe === 'pemasukan') masuk += nom;
@@ -374,18 +384,19 @@ function renderSettings() {
   document.getElementById('set-pin').value = state.pengaturan.PIN;
 }
 
+// --- EVENT LISTENERS & CRUD ---
 function initEventListeners() {
-  document.querySelectorAll('.money-input').forEach(input => {
+  document.querySelectorAll('.money-input').forEach((input) => {
     input.addEventListener('input', (e) => {
       const raw = parseRupiah(e.target.value);
       e.target.value = raw ? raw.toLocaleString('id-ID') : '';
     });
   });
 
-  document.querySelectorAll('.nav-btn').forEach(btn => {
+  document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
       btn.classList.add('active');
       document.getElementById(btn.dataset.tab).classList.add('active');
     });
@@ -419,7 +430,7 @@ function initEventListeners() {
     document.getElementById('modal-transaksi').classList.add('hidden');
   });
 
-  document.querySelectorAll('.type-btn').forEach(btn => {
+  document.querySelectorAll('.type-btn').forEach((btn) => {
     btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
   });
 
@@ -466,15 +477,15 @@ function initEventListeners() {
 
 function setTransactionType(type) {
   state.selectedType = type;
-  document.querySelectorAll('.type-btn').forEach(b => {
+  document.querySelectorAll('.type-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.type === type);
   });
   const selectKat = document.getElementById('trx-kategori');
-  selectKat.innerHTML = KATEGORI_MAP[type].map(k => `<option value="${k}">${k}</option>`).join('');
+  selectKat.innerHTML = KATEGORI_MAP[type].map((k) => `<option value="${k}">${k}</option>`).join('');
 }
 
 window.openEditModal = (id) => {
-  const trx = state.transaksi.find(t => t.id === id);
+  const trx = state.transaksi.find((t) => t.id === id);
   if (!trx) return;
   document.getElementById('trx-id').value = trx.id;
   document.getElementById('modal-title').textContent = 'Edit Transaksi';
