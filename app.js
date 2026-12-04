@@ -194,14 +194,14 @@ function applyFetchedPayload(json) {
   }
 }
 
-function fetchViaJsonp() {
+function fetchViaJsonp(queryParams = '') {
   return new Promise((resolve, reject) => {
     const cbName = 'aurumCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
     const script = document.createElement('script');
     const timer = setTimeout(() => {
       cleanup();
       reject(new Error('Timeout JSONP'));
-    }, 12000);
+    }, 15000);
 
     function cleanup() {
       clearTimeout(timer);
@@ -219,7 +219,8 @@ function fetchViaJsonp() {
       reject(new Error('Script JSONP gagal dimuat'));
     };
 
-    script.src = `${API_URL}?callback=${encodeURIComponent(cbName)}&t=${Date.now()}`;
+    const sep = queryParams ? `&${queryParams}` : '';
+    script.src = `${API_URL}?callback=${encodeURIComponent(cbName)}${sep}&t=${Date.now()}`;
     document.body.appendChild(script);
   });
 }
@@ -243,19 +244,8 @@ async function fetchData() {
 
 async function postAction(payload) {
   showToast('Menyimpan ke server...');
-  const res = await fetch(API_URL, {
-    method: 'POST',
-    mode: 'cors',
-    redirect: 'follow',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(payload)
-  });
-  const text = await res.text();
-  try {
-    return JSON.parse(text);
-  } catch (e) {
-    return { status: 'success', raw: text };
-  }
+  const encoded = encodeURIComponent(JSON.stringify(payload));
+  return await fetchViaJsonp(`action=${encodeURIComponent(payload.action)}&payload=${encoded}`);
 }
 
 function renderAll() {
@@ -528,7 +518,11 @@ function initEventListeners() {
     state.pengaturan = updated;
     localStorage.setItem('aurum_pin', newPin);
     try {
-      await postAction({ action: 'update_settings', pengaturan: updated });
+      const resJson = await postAction({ action: 'update_settings', pengaturan: updated });
+      if (resJson && resJson.status === 'error') {
+        showToast('Gagal simpan pengaturan: ' + (resJson.message || 'Error server'));
+        return;
+      }
       renderAll();
       showToast('Pengaturan berhasil disimpan');
     } catch (err) {
@@ -563,7 +557,11 @@ window.openEditModal = (id) => {
 window.deleteTransaksi = async (id, tipe) => {
   if (!confirm('Hapus transaksi ini secara permanen?')) return;
   try {
-    await postAction({ action: 'delete', id, tipe });
+    const resJson = await postAction({ action: 'delete', id, tipe });
+    if (resJson && resJson.status === 'error') {
+      showToast('Gagal menghapus: ' + (resJson.message || 'Error server'));
+      return;
+    }
     await fetchData();
   } catch (err) {
     showToast('Gagal menghapus: ' + err.message);
