@@ -20,7 +20,9 @@ let state = {
   pendingPinLockUntil: 0
 };
 
-let isStackExpanded = false;
+let isReportStackExpanded = false;
+let isHistoryStackExpanded = true;
+let activeSwipedCard = null;
 
 const formatRupiah = (angka) => {
   const num = Number(angka) || 0;
@@ -355,48 +357,178 @@ function setMoneyText(id, amount) {
   el.textContent = state.isPrivacyHidden ? 'Rp ••••••' : formatted;
 }
 
+function closeActiveSwipe(exceptCard = null) {
+  if (activeSwipedCard && activeSwipedCard !== exceptCard) {
+    activeSwipedCard.style.transform = 'translateX(0px)';
+    activeSwipedCard.dataset.offset = '0';
+    activeSwipedCard = null;
+  }
+}
+
+function attachSmoothSwipe(cardEl, revealWidth = 128) {
+  let startX = 0;
+  let startY = 0;
+  let baseOffset = 0;
+  let currentOffset = 0;
+  let isDragging = false;
+  let directionLocked = null;
+
+  const setPos = (val) => {
+    currentOffset = val;
+    cardEl.style.transform = `translateX(${val}px)`;
+    cardEl.dataset.offset = String(val);
+  };
+
+  cardEl.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    closeActiveSwipe(cardEl);
+    startX = e.clientX;
+    startY = e.clientY;
+    baseOffset = Number(cardEl.dataset.offset) || 0;
+    currentOffset = baseOffset;
+    isDragging = true;
+    directionLocked = null;
+    cardEl.classList.add('dragging');
+    cardEl.setPointerCapture(e.pointerId);
+  });
+
+  cardEl.addEventListener('pointermove', (e) => {
+    if (!isDragging) return;
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+
+    if (!directionLocked) {
+      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
+      directionLocked = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
+    }
+
+    if (directionLocked === 'vertical') return;
+
+    const rawNext = baseOffset + dx;
+    let clamped = Math.min(0, Math.max(-revealWidth - 28, rawNext));
+    if (clamped < -revealWidth) {
+      const extra = -revealWidth - clamped;
+      clamped = -revealWidth - extra * 0.35;
+    }
+    setPos(clamped);
+  });
+
+  const finishSwipe = (e) => {
+    if (!isDragging) return;
+    isDragging = false;
+    cardEl.classList.remove('dragging');
+    if (cardEl.hasPointerCapture && cardEl.hasPointerCapture(e.pointerId)) {
+      cardEl.releasePointerCapture(e.pointerId);
+    }
+
+    if (directionLocked !== 'horizontal') {
+      setPos(baseOffset);
+      return;
+    }
+
+    if (currentOffset <= -revealWidth * 0.38) {
+      setPos(-revealWidth);
+      activeSwipedCard = cardEl;
+    } else {
+      setPos(0);
+      if (activeSwipedCard === cardEl) activeSwipedCard = null;
+    }
+  };
+
+  cardEl.addEventListener('pointerup', finishSwipe);
+  cardEl.addEventListener('pointercancel', finishSwipe);
+}
+
+window.toggleHistoryStack = () => {
+  isHistoryStackExpanded = !isHistoryStackExpanded;
+  closeActiveSwipe();
+  renderTransactions();
+};
+
 function renderTransactions() {
   const container = document.getElementById('transaction-list');
   const filterBulan = document.getElementById('filter-bulan').value;
   const filterTipe = document.getElementById('filter-tipe').value;
+  activeSwipedCard = null;
 
   const filtered = state.transaksi
     .filter((t) => t.tanggal.startsWith(filterBulan))
     .filter((t) => filterTipe === 'semua' || t.tipe === filterTipe)
     .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
 
+  let toolbar = document.getElementById('trx-toolbar');
+  if (!toolbar) {
+    toolbar = document.createElement('div');
+    toolbar.id = 'trx-toolbar';
+    toolbar.className = 'trx-toolbar';
+    toolbar.innerHTML = `
+      <span class="trx-hint-text">Geser kiri pada item untuk Edit / Hapus</span>
+      <button type="button" id="btn-toggle-history-stack" class="stack-toggle-btn" onclick="window.toggleHistoryStack()">Tumpuk</button>
+    `;
+    container.parentNode.insertBefore(toolbar, container);
+  }
+
+  const toggleBtn = document.getElementById('btn-toggle-history-stack');
+  if (toggleBtn) {
+    toggleBtn.textContent = isHistoryStackExpanded ? 'Tumpuk' : 'Mekarkan';
+    toggleBtn.classList.toggle('hidden', filtered.length <= 1);
+  }
+
   if (filtered.length === 0) {
+    container.className = 'transaction-list';
     container.innerHTML = `<div class="empty-state">Belum ada catatan transaksi pada periode ini.</div>`;
     return;
   }
 
+  container.className = `transaction-list ios-notif-stack ${isHistoryStackExpanded ? 'expanded' : 'collapsed'}`;
+
   container.innerHTML = filtered.map((t) => {
     const isInc = t.tipe === 'pemasukan';
     return `
-      <div class="trx-card">
-        <div class="trx-left">
-          <div class="trx-badge">${isInc ? '↗' : '↙'}</div>
-          <div class="trx-info">
-            <h4>${t.kategori}</h4>
-            <div class="trx-meta">${t.tanggal} • ${t.dompet}${t.catatan ? ' • ' + t.catatan : ''}</div>
-          </div>
+      <div class="swipe-item" data-id="${t.id}">
+        <div class="swipe-actions-tray">
+          <button type="button" class="swipe-action-btn edit" onclick="openEditModal('${t.id}')">Edit</button>
+          <button type="button" class="swipe-action-btn delete" onclick="deleteTransaksi('${t.id}', '${t.tipe}')">Hapus</button>
         </div>
-        <div class="trx-right">
-          <div class="trx-amount ${isInc ? 'text-emerald' : 'text-danger'}">
-            ${isInc ? '+' : '-'}${formatRupiah(t.nominal)}
+        <div class="trx-card ${isInc ? 'income-card' : 'expense-card'}">
+          <div class="trx-left">
+            <div class="trx-badge">${isInc ? '↗' : '↙'}</div>
+            <div class="trx-info">
+              <h4>${t.kategori}</h4>
+              <div class="trx-meta">${t.tanggal} • ${t.dompet}${t.catatan ? ' • ' + t.catatan : ''}</div>
+            </div>
           </div>
-          <div class="trx-actions">
-            <button class="mini-btn" onclick="openEditModal('${t.id}')">Edit</button>
-            <button class="mini-btn del" onclick="deleteTransaksi('${t.id}', '${t.tipe}')">Hapus</button>
+          <div class="trx-right">
+            <div class="trx-amount ${isInc ? 'text-emerald' : 'text-danger'}">
+              ${isInc ? '+' : '-'}${formatRupiah(t.nominal)}
+            </div>
+            <span class="trx-swipe-cue">← geser</span>
           </div>
         </div>
       </div>
     `;
   }).join('');
+
+  container.querySelectorAll('.trx-card').forEach((card) => {
+    attachSmoothSwipe(card, 126);
+    card.addEventListener('click', () => {
+      if (!isHistoryStackExpanded && filtered.length > 1 && (Number(card.dataset.offset) || 0) === 0) {
+        window.toggleHistoryStack();
+      }
+    });
+  });
+
+  if (!isHistoryStackExpanded && filtered.length > 1) {
+    const cap = document.createElement('div');
+    cap.className = 'ios-stack-caption';
+    cap.textContent = `${filtered.length - 1} riwayat lainnya menumpuk • ketuk untuk mekar`;
+    cap.onclick = window.toggleHistoryStack;
+    container.appendChild(cap);
+  }
 }
 
 window.toggleExpenseStack = () => {
-  isStackExpanded = !isStackExpanded;
+  isReportStackExpanded = !isReportStackExpanded;
   renderReport();
 };
 
@@ -462,7 +594,7 @@ function renderReport() {
 
   const toggleBtn = document.getElementById('btn-toggle-stack');
   if (toggleBtn) {
-    toggleBtn.textContent = isStackExpanded ? 'Tumpuk' : 'Mekarkan';
+    toggleBtn.textContent = isReportStackExpanded ? 'Tumpuk' : 'Mekarkan';
     toggleBtn.classList.toggle('hidden', sortedCat.length <= 1);
   }
 
@@ -481,7 +613,7 @@ function renderReport() {
     { color: '#D4882A', icon: '💊' }
   ];
 
-  breakdownEl.className = `breakdown-list ios-notif-stack ${isStackExpanded ? 'expanded' : 'collapsed'}`;
+  breakdownEl.className = `breakdown-list ios-notif-stack ${isReportStackExpanded ? 'expanded' : 'collapsed'}`;
 
   const cardsHtml = sortedCat.map(([kat, val], idx) => {
     const pct = Math.round((val / keluar) * 100);
@@ -513,11 +645,27 @@ function renderReport() {
   }).join('');
 
   const remaining = Math.max(0, sortedCat.length - 1);
-  const captionHtml = !isStackExpanded && remaining > 0
-    ? `<div class="ios-stack-caption">${remaining} notifikasi kategori lainnya</div>`
+  const captionHtml = !isReportStackExpanded && remaining > 0
+    ? `<div class="ios-stack-caption">${remaining} notifikasi kategori lainnya • ketuk atau geser untuk mekar</div>`
     : '';
 
   breakdownEl.innerHTML = cardsHtml + captionHtml;
+
+  breakdownEl.querySelectorAll('.ios-notif-card').forEach((card) => {
+    let sx = 0;
+    let sy = 0;
+    card.addEventListener('pointerdown', (e) => {
+      sx = e.clientX;
+      sy = e.clientY;
+    }, { passive: true });
+    card.addEventListener('pointerup', (e) => {
+      const dx = e.clientX - sx;
+      const dy = e.clientY - sy;
+      if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
+        window.toggleExpenseStack();
+      }
+    }, { passive: true });
+  });
 }
 
 function renderSettings() {
@@ -527,6 +675,12 @@ function renderSettings() {
 }
 
 function initEventListeners() {
+  document.addEventListener('pointerdown', (e) => {
+    if (activeSwipedCard && !e.target.closest('.swipe-item')) {
+      closeActiveSwipe();
+    }
+  });
+
   document.querySelectorAll('.money-input').forEach((input) => {
     input.addEventListener('input', (e) => {
       const raw = parseRupiah(e.target.value);
@@ -536,6 +690,7 @@ function initEventListeners() {
 
   document.querySelectorAll('.nav-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
+      closeActiveSwipe();
       document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
       btn.classList.add('active');
@@ -553,12 +708,14 @@ function initEventListeners() {
 
   document.getElementById('btn-sync').addEventListener('click', () => fetchData(false));
   document.getElementById('btn-lock').addEventListener('click', () => {
+    closeActiveSwipe();
     document.getElementById('app-container').classList.add('hidden');
     document.getElementById('pin-screen').classList.remove('hidden');
     document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau Face ID / Biometrik';
   });
 
   document.getElementById('fab-add').addEventListener('click', () => {
+    closeActiveSwipe();
     document.getElementById('trx-id').value = '';
     document.getElementById('modal-title').textContent = 'Catat Transaksi Baru';
     document.getElementById('trx-nominal').value = '';
@@ -672,6 +829,7 @@ function setTransactionType(type) {
 }
 
 window.openEditModal = (id) => {
+  closeActiveSwipe();
   const trx = state.transaksi.find((t) => t.id === id);
   if (!trx) return;
   document.getElementById('trx-id').value = trx.id;
@@ -686,6 +844,7 @@ window.openEditModal = (id) => {
 };
 
 window.deleteTransaksi = (id, tipe) => {
+  closeActiveSwipe();
   const prevTransaksi = [...state.transaksi];
   state.transaksi = state.transaksi.filter((t) => t.id !== id);
   renderAll();
