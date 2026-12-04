@@ -245,9 +245,17 @@ async function postAction(payload) {
   showToast('Menyimpan ke server...');
   const res = await fetch(API_URL, {
     method: 'POST',
+    mode: 'cors',
+    redirect: 'follow',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
     body: JSON.stringify(payload)
   });
-  return await res.json();
+  const text = await res.text();
+  try {
+    return JSON.parse(text);
+  } catch (e) {
+    return { status: 'success', raw: text };
+  }
 }
 
 function renderAll() {
@@ -470,12 +478,18 @@ function initEventListeners() {
 
   document.getElementById('transaksi-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const nominal = parseRupiah(document.getElementById('trx-nominal').value);
+    if (!nominal) {
+      showToast('Masukkan nominal terlebih dahulu');
+      return;
+    }
+
     const id = document.getElementById('trx-id').value;
     const payload = {
       action: id ? 'edit' : 'add',
       id: id,
       tipe: state.selectedType,
-      nominal: parseRupiah(document.getElementById('trx-nominal').value),
+      nominal: nominal,
       tanggal: document.getElementById('trx-tanggal').value,
       dompet: document.getElementById('trx-dompet').value,
       kategori: document.getElementById('trx-kategori').value,
@@ -483,8 +497,18 @@ function initEventListeners() {
     };
 
     document.getElementById('modal-transaksi').classList.add('hidden');
-    await postAction(payload);
-    await fetchData();
+
+    try {
+      const resJson = await postAction(payload);
+      if (resJson && resJson.status === 'error') {
+        showToast('Gagal simpan: ' + (resJson.message || 'Error server'));
+        return;
+      }
+      await fetchData();
+    } catch (err) {
+      console.error('Submit error:', err);
+      showToast('Gagal menyimpan: ' + err.message);
+    }
   });
 
   document.getElementById('settings-form').addEventListener('submit', async (e) => {
@@ -503,9 +527,13 @@ function initEventListeners() {
 
     state.pengaturan = updated;
     localStorage.setItem('aurum_pin', newPin);
-    await postAction({ action: 'update_settings', pengaturan: updated });
-    renderAll();
-    showToast('Pengaturan berhasil disimpan');
+    try {
+      await postAction({ action: 'update_settings', pengaturan: updated });
+      renderAll();
+      showToast('Pengaturan berhasil disimpan');
+    } catch (err) {
+      showToast('Gagal simpan pengaturan: ' + err.message);
+    }
   });
 }
 
@@ -534,8 +562,12 @@ window.openEditModal = (id) => {
 
 window.deleteTransaksi = async (id, tipe) => {
   if (!confirm('Hapus transaksi ini secara permanen?')) return;
-  await postAction({ action: 'delete', id, tipe });
-  await fetchData();
+  try {
+    await postAction({ action: 'delete', id, tipe });
+    await fetchData();
+  } catch (err) {
+    showToast('Gagal menghapus: ' + err.message);
+  }
 };
 
 function showToast(msg) {
