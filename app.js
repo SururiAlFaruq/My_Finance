@@ -401,6 +401,7 @@ function renderReport() {
   let keluar = 0;
   let keluarLalu = 0;
   const perKategori = {};
+  const countKategori = {};
 
   state.transaksi.forEach((t) => {
     const nom = Number(t.nominal) || 0;
@@ -409,6 +410,7 @@ function renderReport() {
       else {
         keluar += nom;
         perKategori[t.kategori] = (perKategori[t.kategori] || 0) + nom;
+        countKategori[t.kategori] = (countKategori[t.kategori] || 0) + 1;
       }
     } else if (t.tanggal.startsWith(prevMonth) && t.tipe === 'pengeluaran') {
       keluarLalu += nom;
@@ -459,39 +461,52 @@ function renderReport() {
     return;
   }
 
-  const palette = ['#C2593F', '#C48B28', '#1D7A6E', '#3B648C', '#7A4E7D', '#D4882A'];
-  breakdownEl.className = `breakdown-list iphone-stack ${isStackExpanded ? 'expanded' : 'collapsed'}`;
+  const notifThemes = [
+    { color: '#C2593F', icon: '🍽' },
+    { color: '#C48B28', icon: '⚡' },
+    { color: '#1D7A6E', icon: '🛍' },
+    { color: '#3B648C', icon: '🚗' },
+    { color: '#7A4E7D', icon: '✦' },
+    { color: '#D4882A', icon: '💊' }
+  ];
+
+  breakdownEl.className = `breakdown-list ios-notif-stack ${isStackExpanded ? 'expanded' : 'collapsed'}`;
 
   const cardsHtml = sortedCat.map(([kat, val], idx) => {
     const pct = Math.round((val / keluar) * 100);
-    const color = palette[idx % palette.length];
+    const jmlTrx = countKategori[kat] || 1;
+    const theme = notifThemes[idx % notifThemes.length];
     return `
-      <div class="notif-stack-card" style="--cat-color: ${color}" onclick="window.toggleExpenseStack()">
-        <div class="notif-top">
-          <div class="notif-cat-wrap">
-            <span class="notif-dot"></span>
-            <div>
-              <div class="notif-title">${kat}</div>
-              <div class="notif-sub">${pct}% dari total pengeluaran</div>
-            </div>
+      <div class="ios-notif-card" style="--notif-color: ${theme.color}" onclick="window.toggleExpenseStack()">
+        <div class="ios-notif-row">
+          <div class="ios-app-badge">
+            ${theme.icon}
+            <span class="ios-sub-pill">${jmlTrx}</span>
           </div>
-          <div class="notif-amount">${formatRupiah(val)}</div>
-        </div>
-        <div class="notif-bar-wrap">
-          <div class="progress-track">
-            <div class="progress-fill" style="width: ${pct}%"></div>
+          <div class="ios-notif-body">
+            <div class="ios-notif-head">
+              <div class="ios-notif-title">${kat}</div>
+              <div class="ios-notif-time">${pct}%</div>
+            </div>
+            <div class="ios-notif-desc">
+              <span>${jmlTrx} transaksi tercatat</span>
+              <span class="ios-notif-nominal">${formatRupiah(val)}</span>
+            </div>
+            <div class="ios-notif-progress">
+              <span style="width: ${pct}%"></span>
+            </div>
           </div>
         </div>
       </div>
     `;
   }).join('');
 
-  const extraCount = Math.max(0, sortedCat.length - 1);
-  const hintHtml = !isStackExpanded && extraCount > 0
-    ? `<div class="stack-hint-pill">Ketuk tumpukan untuk melihat ${extraCount} kategori lainnya</div>`
+  const remaining = Math.max(0, sortedCat.length - 1);
+  const captionHtml = !isStackExpanded && remaining > 0
+    ? `<div class="ios-stack-caption">${remaining} notifikasi kategori lainnya</div>`
     : '';
 
-  breakdownEl.innerHTML = cardsHtml + hintHtml;
+  breakdownEl.innerHTML = cardsHtml + captionHtml;
 }
 
 function renderSettings() {
