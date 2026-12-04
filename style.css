@@ -40,7 +40,6 @@ body {
   display: none !important;
 }
 
-/* --- PIN & BIOMETRIK --- */
 .pin-overlay {
   position: fixed;
   inset: 0;
@@ -165,7 +164,6 @@ body {
   color: var(--ink-secondary);
 }
 
-/* --- LAYOUT UTAMA --- */
 .app-wrapper {
   max-width: 520px;
   margin: 0 auto;
@@ -209,7 +207,6 @@ body {
   box-shadow: 0 6px 16px rgba(143, 106, 18, 0.08);
 }
 
-/* --- KARTU SALDO --- */
 .wealth-card {
   position: relative;
   overflow: hidden;
@@ -348,7 +345,6 @@ body {
   background: var(--gold-hairline);
 }
 
-/* --- NAVIGASI TAB --- */
 .nav-tabs {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -386,7 +382,6 @@ body {
   display: block;
 }
 
-/* --- PANEL & PROGRESS --- */
 .glass-panel {
   background: var(--surface-card);
   border: 1px solid var(--gold-hairline);
@@ -447,7 +442,6 @@ body {
   background: linear-gradient(90deg, #B91C1C, #EF4444);
 }
 
-/* --- FILTER & TRANSAKSI --- */
 .filter-bar {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -549,7 +543,6 @@ body {
   color: var(--crimson-ink);
 }
 
-/* --- LAPORAN & PENGATURAN --- */
 .report-summary-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -652,7 +645,6 @@ body {
   box-shadow: 0 8px 20px rgba(182, 138, 34, 0.25);
 }
 
-/* --- FAB & MODAL --- */
 .fab-gold {
   position: fixed;
   bottom: calc(22px + env(safe-area-inset-bottom));
