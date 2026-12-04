@@ -1,0 +1,15 @@
+{
+  "name": "Aurum Ledger — Keuangan Pribadi",
+  "short_name": "Aurum Ledger",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FAF7F0",
+  "theme_color": "#FAF7F0",
+  "icons": [
+    {
+      "src": "https://cdn-icons-png.flaticon.com/512/2489/2489756.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

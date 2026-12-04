@@ -1,0 +1,432 @@
+const API_URL = 'https://docs.google.com/spreadsheets/d/1uuXNZvQrATRshzMpLcZ07H3aKMzTNBypSHte75U8Zwc/edit?gid=0#gid=0';
+
+const KATEGORI_MAP = {
+  pengeluaran: ['Makan & Minum', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Kebutuhan Kerja', 'Hiburan', 'Kesehatan', 'Lainnya'],
+  pemasukan: ['Gaji / Honor', 'Hasil Usaha', 'Bonus / Komisi', 'Investasi', 'Lainnya']
+};
+
+let state = {
+  transaksi: [],
+  pengaturan: {
+    PIN: '123456',
+    Batas_Pengeluaran: '3000000',
+    Target_Tabungan: '5000000'
+  },
+  isPrivacyHidden: false,
+  selectedType: 'pengeluaran',
+  enteredPin: ''
+};
+
+// --- FORMATTER ---
+const formatRupiah = (angka) => {
+  const num = Number(angka) || 0;
+  const prefix = num < 0 ? '-Rp ' : 'Rp ';
+  return prefix + Math.abs(num).toLocaleString('id-ID');
+};
+
+const parseRupiah = (str) => Number(String(str).replace(/\D/g, '')) || 0;
+
+document.addEventListener('DOMContentLoaded', () => {
+  initMonthFilter();
+  initPinKeypad();
+  initEventListeners();
+  fetchData();
+});
+
+function initMonthFilter() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, '0');
+  document.getElementById('filter-bulan').value = `${yyyy}-${mm}`;
+  document.getElementById('trx-tanggal').value = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+// --- SISTEM PIN ---
+function initPinKeypad() {
+  const savedPin = localStorage.getItem('aurum_pin');
+  if (savedPin) state.pengaturan.PIN = savedPin;
+
+  document.querySelectorAll('.keypad button[data-key]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      if (state.enteredPin.length < 6) {
+        state.enteredPin += btn.dataset.key;
+        updatePinDots();
+        if (state.enteredPin.length === 6) verifyPin();
+      }
+    });
+  });
+
+  document.getElementById('pin-clear').addEventListener('click', () => {
+    state.enteredPin = '';
+    updatePinDots();
+  });
+
+  document.getElementById('pin-del').addEventListener('click', () => {
+    state.enteredPin = state.enteredPin.slice(0, -1);
+    updatePinDots();
+  });
+}
+
+function updatePinDots() {
+  const dots = document.querySelectorAll('#pin-dots span');
+  dots.forEach((dot, idx) => {
+    dot.classList.toggle('filled', idx < state.enteredPin.length);
+  });
+}
+
+function verifyPin() {
+  if (state.enteredPin === String(state.pengaturan.PIN)) {
+    document.getElementById('pin-screen').classList.add('hidden');
+    document.getElementById('app-container').classList.remove('hidden');
+    state.enteredPin = '';
+    updatePinDots();
+  } else {
+    const dotsBox = document.getElementById('pin-dots');
+    dotsBox.classList.add('shake');
+    document.getElementById('pin-status').textContent = 'PIN Salah, Coba Lagi';
+    setTimeout(() => {
+      dotsBox.classList.remove('shake');
+      state.enteredPin = '';
+      updatePinDots();
+    }, 400);
+  }
+}
+
+// --- API SYNC ---
+async function fetchData() {
+  try {
+    showToast('Menyinkronkan data...');
+    const res = await fetch(API_URL);
+    const json = await res.json();
+    if (json.status === 'success') {
+      state.transaksi = json.data.transaksi || [];
+      if (json.data.pengaturan && json.data.pengaturan.PIN) {
+        state.pengaturan = { ...state.pengaturan, ...json.data.pengaturan };
+        localStorage.setItem('aurum_pin', state.pengaturan.PIN);
+      }
+      renderAll();
+      showToast('Data diperbarui');
+    }
+  } catch (err) {
+    showToast('Mode offline / Gagal terhubung ke Sheets');
+  }
+}
+
+async function postAction(payload) {
+  showToast('Menyimpan ke server...');
+  const res = await fetch(API_URL, {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+  return await res.json();
+}
+
+// --- RENDERING ---
+function renderAll() {
+  renderBalances();
+  renderTransactions();
+  renderReport();
+  renderSettings();
+}
+
+function renderBalances() {
+  const selectedMonth = document.getElementById('filter-bulan').value;
+  let totalMasuk = 0, totalKeluar = 0;
+  let bulanMasuk = 0, bulanKeluar = 0;
+  const dompetSaldo = { Tunai: 0, Bank: 0, 'E-Wallet': 0 };
+
+  state.transaksi.forEach(t => {
+    const nom = Number(t.nominal) || 0;
+    if (t.tipe === 'pemasukan') {
+      totalMasuk += nom;
+      if (dompetSaldo[t.dompet] !== undefined) dompetSaldo[t.dompet] += nom;
+      if (t.tanggal.startsWith(selectedMonth)) bulanMasuk += nom;
+    } else {
+      totalKeluar += nom;
+      if (dompetSaldo[t.dompet] !== undefined) dompetSaldo[t.dompet] -= nom;
+      if (t.tanggal.startsWith(selectedMonth)) bulanKeluar += nom;
+    }
+  });
+
+  const saldoBersih = totalMasuk - totalKeluar;
+  setMoneyText('total-saldo', saldoBersih);
+  setMoneyText('saldo-tunai', dompetSaldo.Tunai);
+  setMoneyText('saldo-bank', dompetSaldo.Bank);
+  setMoneyText('saldo-ewallet', dompetSaldo['E-Wallet']);
+  setMoneyText('month-income', bulanMasuk);
+  setMoneyText('month-expense', bulanKeluar);
+
+  // Progress Batas Pengeluaran
+  const batas = Number(state.pengaturan.Batas_Pengeluaran) || 3000000;
+  const pctBudget = Math.min(Math.round((bulanKeluar / batas) * 100), 100);
+  const barEl = document.getElementById('budget-bar');
+  barEl.style.width = pctBudget + '%';
+  barEl.className = 'progress-fill' + (pctBudget >= 90 ? ' danger' : pctBudget >= 70 ? ' warning' : '');
+  document.getElementById('budget-percent').textContent = Math.round((bulanKeluar / batas) * 100) + '%';
+  document.getElementById('budget-used').textContent = 'Terpakai: ' + formatRupiah(bulanKeluar);
+  document.getElementById('budget-limit').textContent = 'Batas: ' + formatRupiah(batas);
+
+  // Progress Target Tabungan
+  const target = Number(state.pengaturan.Target_Tabungan) || 5000000;
+  const pctSaving = Math.max(0, Math.min(Math.round((saldoBersih / target) * 100), 100));
+  document.getElementById('saving-bar').style.width = pctSaving + '%';
+  document.getElementById('saving-percent').textContent = pctSaving + '%';
+  document.getElementById('saving-current').textContent = 'Saldo: ' + formatRupiah(saldoBersih);
+  document.getElementById('saving-goal').textContent = 'Target: ' + formatRupiah(target);
+}
+
+function setMoneyText(id, amount) {
+  const el = document.getElementById(id);
+  const formatted = formatRupiah(amount);
+  el.dataset.raw = formatted;
+  el.textContent = state.isPrivacyHidden ? 'Rp ••••••' : formatted;
+}
+
+function renderTransactions() {
+  const container = document.getElementById('transaction-list');
+  const filterBulan = document.getElementById('filter-bulan').value;
+  const filterTipe = document.getElementById('filter-tipe').value;
+
+  const filtered = state.transaksi
+    .filter(t => t.tanggal.startsWith(filterBulan))
+    .filter(t => filterTipe === 'semua' || t.tipe === filterTipe)
+    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
+
+  if (filtered.length === 0) {
+    container.innerHTML = `<div class="empty-state">Belum ada catatan transaksi pada periode ini.</div>`;
+    return;
+  }
+
+  container.innerHTML = filtered.map(t => {
+    const isInc = t.tipe === 'pemasukan';
+    return `
+      <div class="trx-card">
+        <div class="trx-left">
+          <div class="trx-badge">${isInc ? '↗' : '↙'}</div>
+          <div class="trx-info">
+            <h4>${t.kategori}</h4>
+            <div class="trx-meta">${t.tanggal} • ${t.dompet}${t.catatan ? ' • ' + t.catatan : ''}</div>
+          </div>
+        </div>
+        <div class="trx-right">
+          <div class="trx-amount ${isInc ? 'text-emerald' : 'text-danger'}">
+            ${isInc ? '+' : '-'}${formatRupiah(t.nominal)}
+          </div>
+          <div class="trx-actions">
+            <button class="mini-btn" onclick="openEditModal('${t.id}')">Edit</button>
+            <button class="mini-btn del" onclick="deleteTransaksi('${t.id}', '${t.tipe}')">Hapus</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderReport() {
+  const selectedMonth = document.getElementById('filter-bulan').value;
+  document.getElementById('report-month-label').textContent = selectedMonth;
+
+  // Hitung bulan sebelumnya
+  const [y, m] = selectedMonth.split('-').map(Number);
+  const prevDate = new Date(y, m - 2, 1);
+  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
+
+  let masuk = 0, keluar = 0, keluarLalu = 0;
+  const perKategori = {};
+
+  state.transaksi.forEach(t => {
+    const nom = Number(t.nominal) || 0;
+    if (t.tanggal.startsWith(selectedMonth)) {
+      if (t.tipe === 'pemasukan') masuk += nom;
+      else {
+        keluar += nom;
+        perKategori[t.kategori] = (perKategori[t.kategori] || 0) + nom;
+      }
+    } else if (t.tanggal.startsWith(prevMonth) && t.tipe === 'pengeluaran') {
+      keluarLalu += nom;
+    }
+  });
+
+  document.getElementById('rep-in').textContent = formatRupiah(masuk);
+  document.getElementById('rep-out').textContent = formatRupiah(keluar);
+  document.getElementById('rep-net').textContent = formatRupiah(masuk - keluar);
+
+  const compEl = document.getElementById('rep-compare');
+  if (keluarLalu === 0) {
+    compEl.textContent = 'Data baru';
+  } else {
+    const diffPct = Math.round(((keluar - keluarLalu) / keluarLalu) * 100);
+    compEl.textContent = diffPct <= 0 ? `${Math.abs(diffPct)}% lebih hemat` : `+${diffPct}% lebih boros`;
+    compEl.className = diffPct <= 0 ? 'text-emerald' : 'text-danger';
+  }
+
+  const breakdownEl = document.getElementById('category-breakdown');
+  const sortedCat = Object.entries(perKategori).sort((a, b) => b[1] - a[1]);
+
+  if (sortedCat.length === 0) {
+    breakdownEl.innerHTML = `<div class="empty-state">Tidak ada pengeluaran bulan ini.</div>`;
+    return;
+  }
+
+  breakdownEl.innerHTML = sortedCat.map(([kat, val]) => {
+    const pct = Math.round((val / keluar) * 100);
+    return `
+      <div class="breakdown-item">
+        <div class="breakdown-top">
+          <span>${kat} (${pct}%)</span>
+          <strong class="gold-text">${formatRupiah(val)}</strong>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" style="width: ${pct}%"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+}
+
+function renderSettings() {
+  document.getElementById('set-batas').value = Number(state.pengaturan.Batas_Pengeluaran).toLocaleString('id-ID');
+  document.getElementById('set-target').value = Number(state.pengaturan.Target_Tabungan).toLocaleString('id-ID');
+  document.getElementById('set-pin').value = state.pengaturan.PIN;
+}
+
+// --- EVENT LISTENERS & CRUD ---
+function initEventListeners() {
+  // Format ribuan otomatis
+  document.querySelectorAll('.money-input').forEach(input => {
+    input.addEventListener('input', (e) => {
+      const raw = parseRupiah(e.target.value);
+      e.target.value = raw ? raw.toLocaleString('id-ID') : '';
+    });
+  });
+
+  // Tab navigasi
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById(btn.dataset.tab).classList.add('active');
+    });
+  });
+
+  // Filter bulan & tipe
+  document.getElementById('filter-bulan').addEventListener('change', renderAll);
+  document.getElementById('filter-tipe').addEventListener('change', renderTransactions);
+
+  // Privacy Toggle
+  document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
+    state.isPrivacyHidden = !state.isPrivacyHidden;
+    renderBalances();
+  });
+
+  // Sync & Lock
+  document.getElementById('btn-sync').addEventListener('click', fetchData);
+  document.getElementById('btn-lock').addEventListener('click', () => {
+    document.getElementById('app-container').classList.add('hidden');
+    document.getElementById('pin-screen').classList.remove('hidden');
+  });
+
+  // Modal Tambah
+  document.getElementById('fab-add').addEventListener('click', () => {
+    document.getElementById('trx-id').value = '';
+    document.getElementById('modal-title').textContent = 'Catat Transaksi Baru';
+    document.getElementById('trx-nominal').value = '';
+    document.getElementById('trx-catatan').value = '';
+    setTransactionType('pengeluaran');
+    document.getElementById('modal-transaksi').classList.remove('hidden');
+  });
+
+  document.getElementById('btn-close-modal').addEventListener('click', () => {
+    document.getElementById('modal-transaksi').classList.add('hidden');
+  });
+
+  // Switch Tipe Pemasukan / Pengeluaran
+  document.querySelectorAll('.type-btn').forEach(btn => {
+    btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
+  });
+
+  // Submit Transaksi (Tambah / Edit)
+  document.getElementById('transaksi-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const id = document.getElementById('trx-id').value;
+    const payload = {
+      action: id ? 'edit' : 'add',
+      id: id,
+      tipe: state.selectedType,
+      nominal: parseRupiah(document.getElementById('trx-nominal').value),
+      tanggal: document.getElementById('trx-tanggal').value,
+      dompet: document.getElementById('trx-dompet').value,
+      kategori: document.getElementById('trx-kategori').value,
+      catatan: document.getElementById('trx-catatan').value.trim()
+    };
+
+    document.getElementById('modal-transaksi').classList.add('hidden');
+    await postAction(payload);
+    await fetchData();
+  });
+
+  // Submit Pengaturan
+  document.getElementById('settings-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const newPin = document.getElementById('set-pin').value.trim();
+    if (!/^\d{6}$/.test(newPin)) {
+      showToast('PIN harus 6 digit angka');
+      return;
+    }
+
+    const updated = {
+      Batas_Pengeluaran: String(parseRupiah(document.getElementById('set-batas').value)),
+      Target_Tabungan: String(parseRupiah(document.getElementById('set-target').value)),
+      PIN: newPin
+    };
+
+    state.pengaturan = updated;
+    localStorage.setItem('aurum_pin', newPin);
+    await postAction({ action: 'update_settings', pengaturan: updated });
+    renderAll();
+    showToast('Pengaturan berhasil disimpan');
+  });
+}
+
+function setTransactionType(type) {
+  state.selectedType = type;
+  document.querySelectorAll('.type-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.type === type);
+  });
+  const selectKat = document.getElementById('trx-kategori');
+  selectKat.innerHTML = KATEGORI_MAP[type].map(k => `<option value="${k}">${k}</option>`).join('');
+}
+
+window.openEditModal = (id) => {
+  const trx = state.transaksi.find(t => t.id === id);
+  if (!trx) return;
+  document.getElementById('trx-id').value = trx.id;
+  document.getElementById('modal-title').textContent = 'Edit Transaksi';
+  setTransactionType(trx.tipe);
+  document.getElementById('trx-nominal').value = Number(trx.nominal).toLocaleString('id-ID');
+  document.getElementById('trx-tanggal').value = trx.tanggal;
+  document.getElementById('trx-dompet').value = trx.dompet;
+  document.getElementById('trx-kategori').value = trx.kategori;
+  document.getElementById('trx-catatan').value = trx.catatan;
+  document.getElementById('modal-transaksi').classList.remove('hidden');
+};
+
+window.deleteTransaksi = async (id, tipe) => {
+  if (!confirm('Hapus transaksi ini secara permanen?')) return;
+  await postAction({ action: 'delete', id, tipe });
+  await fetchData();
+};
+
+function showToast(msg) {
+  const toast = document.getElementById('toast');
+  toast.textContent = msg;
+  toast.classList.remove('hidden');
+  clearTimeout(window.toastTimer);
+  window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+}
+
+// Registrasi Service Worker PWA
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

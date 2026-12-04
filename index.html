@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#FAF7F0" />
+  <title>Aurum Ledger — Keuangan Pribadi</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- LAYAR KUNCI PIN -->
+  <div id="pin-screen" class="pin-overlay">
+    <div class="pin-box">
+      <div class="brand-emblem">◈</div>
+      <h1 class="brand-title">AURUM LEDGER</h1>
+      <p class="pin-subtitle" id="pin-status">Masukkan 6 Digit PIN Keamanan</p>
+      
+      <div class="pin-dots" id="pin-dots">
+        <span></span><span></span><span></span><span></span><span></span><span></span>
+      </div>
+
+      <div class="keypad">
+        <button type="button" data-key="1">1</button>
+        <button type="button" data-key="2">2</button>
+        <button type="button" data-key="3">3</button>
+        <button type="button" data-key="4">4</button>
+        <button type="button" data-key="5">5</button>
+        <button type="button" data-key="6">6</button>
+        <button type="button" data-key="7">7</button>
+        <button type="button" data-key="8">8</button>
+        <button type="button" data-key="9">9</button>
+        <button type="button" id="pin-clear" class="key-fn">C</button>
+        <button type="button" data-key="0">0</button>
+        <button type="button" id="pin-del" class="key-fn">⌫</button>
+      </div>
+      <p class="pin-hint">PIN Default: 123456</p>
+    </div>
+  </div>
+
+  <!-- APLIKASI UTAMA -->
+  <div id="app-container" class="app-wrapper hidden">
+    
+    <!-- Header -->
+    <header class="top-bar">
+      <div>
+        <span class="app-eyebrow">PRIVATE WEALTH</span>
+        <h2 class="app-heading">Aurum Ledger</h2>
+      </div>
+      <div class="top-actions">
+        <button id="btn-sync" class="icon-btn" title="Sinkronkan Data">↻</button>
+        <button id="btn-lock" class="icon-btn" title="Kunci Aplikasi">🔒</button>
+      </div>
+    </header>
+
+    <!-- KARTU SALDO -->
+    <section class="wealth-card">
+      <div class="card-glow"></div>
+      <div class="card-top">
+        <span class="card-label">TOTAL SALDO BERSIH</span>
+        <button id="btn-toggle-privacy" class="privacy-btn" aria-label="Sembunyikan Saldo">👁</button>
+      </div>
+      <div class="balance-amount" id="total-saldo" data-raw="Rp 0">Rp 0</div>
+      
+      <!-- Rincian Dompet -->
+      <div class="wallet-pills">
+        <div class="wallet-pill">
+          <span>Tunai</span>
+          <strong id="saldo-tunai" data-raw="Rp 0">Rp 0</strong>
+        </div>
+        <div class="wallet-pill">
+          <span>Bank</span>
+          <strong id="saldo-bank" data-raw="Rp 0">Rp 0</strong>
+        </div>
+        <div class="wallet-pill">
+          <span>E-Wallet</span>
+          <strong id="saldo-ewallet" data-raw="Rp 0">Rp 0</strong>
+        </div>
+      </div>
+
+      <div class="cashflow-row">
+        <div class="cf-item income">
+          <span class="cf-dot">↗</span>
+          <div>
+            <small>Pemasukan Bulan Ini</small>
+            <p id="month-income" data-raw="Rp 0">Rp 0</p>
+          </div>
+        </div>
+        <div class="cf-divider"></div>
+        <div class="cf-item expense">
+          <span class="cf-dot">↙</span>
+          <div>
+            <small>Pengeluaran Bulan Ini</small>
+            <p id="month-expense" data-raw="Rp 0">Rp 0</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NAVIGASI TAB -->
+    <nav class="nav-tabs">
+      <button class="nav-btn active" data-tab="tab-transaksi">Riwayat</button>
+      <button class="nav-btn" data-tab="tab-laporan">Laporan Bulanan</button>
+      <button class="nav-btn" data-tab="tab-target">Target & PIN</button>
+    </nav>
+
+    <!-- TAB 1: RIWAYAT & PROGRESS ANGGARAN -->
+    <main id="tab-transaksi" class="tab-content active">
+      <!-- Progress Bar Batas Pengeluaran -->
+      <div class="glass-panel budget-panel">
+        <div class="panel-header">
+          <span>Batas Pengeluaran Bulan Ini</span>
+          <span id="budget-percent" class="gold-text">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="budget-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="panel-footer">
+          <small id="budget-used">Terpakai: Rp 0</small>
+          <small id="budget-limit">Batas: Rp 3.000.000</small>
+        </div>
+      </div>
+
+      <!-- Filter Cepat -->
+      <div class="filter-bar">
+        <input type="month" id="filter-bulan" class="input-glass" />
+        <select id="filter-tipe" class="input-glass">
+          <option value="semua">Semua Transaksi</option>
+          <option value="pemasukan">Pemasukan</option>
+          <option value="pengeluaran">Pengeluaran</option>
+        </select>
+      </div>
+
+      <!-- Daftar Transaksi -->
+      <div id="transaction-list" class="transaction-list">
+        <div class="empty-state">Memuat data keuangan...</div>
+      </div>
+    </main>
+
+    <!-- TAB 2: LAPORAN BULANAN -->
+    <main id="tab-laporan" class="tab-content">
+      <div class="glass-panel">
+        <div class="panel-header">
+          <h3>Ringkasan Arus Kas</h3>
+          <span id="report-month-label" class="gold-text">-</span>
+        </div>
+        <div class="report-summary-grid">
+          <div class="report-stat">
+            <small>Total Masuk</small>
+            <strong id="rep-in" class="text-emerald">Rp 0</strong>
+          </div>
+          <div class="report-stat">
+            <small>Total Keluar</small>
+            <strong id="rep-out" class="text-danger">Rp 0</strong>
+          </div>
+          <div class="report-stat">
+            <small>Surplus / Defisit</small>
+            <strong id="rep-net" class="gold-text">Rp 0</strong>
+          </div>
+          <div class="report-stat">
+            <small>vs Bulan Lalu</small>
+            <strong id="rep-compare">-</strong>
+          </div>
+        </div>
+      </div>
+
+      <div class="glass-panel">
+        <h3 class="section-subtitle">Distribusi Pengeluaran per Kategori</h3>
+        <div id="category-breakdown" class="breakdown-list"></div>
+      </div>
+    </main>
+
+    <!-- TAB 3: TARGET TABUNGAN, BATAS ANGGARAN & PIN -->
+    <main id="tab-target" class="tab-content">
+      <!-- Target Tabungan -->
+      <div class="glass-panel">
+        <div class="panel-header">
+          <h3>Target Tabungan Utama</h3>
+          <span id="saving-percent" class="gold-text">0%</span>
+        </div>
+        <div class="progress-track">
+          <div id="saving-bar" class="progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="panel-footer">
+          <small id="saving-current">Saldo: Rp 0</small>
+          <small id="saving-goal">Target: Rp 5.000.000</small>
+        </div>
+      </div>
+
+      <!-- Form Pengaturan -->
+      <form id="settings-form" class="glass-panel form-stack">
+        <h3 class="section-subtitle">Konfigurasi Anggaran & Keamanan</h3>
+        
+        <label class="form-label">Batas Pengeluaran Bulanan (Rp)</label>
+        <input type="text" id="set-batas" class="input-glass money-input" inputmode="numeric" required />
+
+        <label class="form-label">Target Tabungan (Rp)</label>
+        <input type="text" id="set-target" class="input-glass money-input" inputmode="numeric" required />
+
+        <label class="form-label">Ubah PIN Akses (6 Digit Angka)</label>
+        <input type="password" id="set-pin" class="input-glass" maxlength="6" pattern="\d{6}" inputmode="numeric" placeholder="Biarkan tetap jika tidak diubah" required />
+
+        <button type="submit" class="btn-gold">Simpan Pengaturan</button>
+      </form>
+    </main>
+
+    <!-- TOMBOL TAMBAH TRANSAKSI (FAB) -->
+    <button id="fab-add" class="fab-gold" aria-label="Catat Transaksi">+</button>
+  </div>
+
+  <!-- MODAL INPUT / EDIT TRANSAKSI -->
+  <div id="modal-transaksi" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="modal-title">Catat Transaksi Baru</h3>
+        <button type="button" id="btn-close-modal" class="close-btn">✕</button>
+      </div>
+
+      <form id="transaksi-form" class="form-stack">
+        <input type="hidden" id="trx-id" />
+
+        <div class="type-switch">
+          <button type="button" class="type-btn active" data-type="pengeluaran">Pengeluaran</button>
+          <button type="button" class="type-btn" data-type="pemasukan">Pemasukan</button>
+        </div>
+
+        <label class="form-label">Nominal (Rp)</label>
+        <input type="text" id="trx-nominal" class="input-glass input-nominal money-input" inputmode="numeric" placeholder="0" required />
+
+        <div class="form-row-2">
+          <div>
+            <label class="form-label">Tanggal</label>
+            <input type="date" id="trx-tanggal" class="input-glass" required />
+          </div>
+          <div>
+            <label class="form-label">Dompet</label>
+            <select id="trx-dompet" class="input-glass">
+              <option value="Tunai">Tunai</option>
+              <option value="Bank">Bank</option>
+              <option value="E-Wallet">E-Wallet</option>
+            </select>
+          </div>
+        </div>
+
+        <label class="form-label">Kategori</label>
+        <select id="trx-kategori" class="input-glass" required></select>
+
+        <label class="form-label">Catatan (Opsional)</label>
+        <input type="text" id="trx-catatan" class="input-glass" placeholder="Keterangan singkat..." />
+
+        <button type="submit" class="btn-gold" id="btn-submit-trx">Simpan Transaksi</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOAST NOTIFICATION -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
