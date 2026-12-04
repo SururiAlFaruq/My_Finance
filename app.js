@@ -15,7 +15,8 @@ let state = {
   },
   isPrivacyHidden: false,
   selectedType: 'pengeluaran',
-  enteredPin: ''
+  enteredPin: '',
+  isSyncing: false
 };
 
 const formatRupiah = (angka) => {
@@ -107,55 +108,65 @@ function b64ToBuf(b64) {
 function initBiometrics() {
   const credId = localStorage.getItem(BIO_CRED_KEY);
   const bioBtn = document.getElementById('btn-biometric-login');
-  if (window.PublicKeyCredential && credId) {
-    bioBtn.classList.remove('hidden');
+  const enableBtn = document.getElementById('btn-enable-biometric');
+
+  if (bioBtn) {
+    bioBtn.innerHTML = '<span>Buka dengan Face ID / Biometrik</span>';
+    if (window.PublicKeyCredential && credId) {
+      bioBtn.classList.remove('hidden');
+    }
+    bioBtn.addEventListener('click', loginWithBiometric);
   }
 
-  bioBtn.addEventListener('click', loginWithBiometric);
-
-  document.getElementById('btn-enable-biometric').addEventListener('click', async () => {
-    if (!window.PublicKeyCredential) {
-      showToast('Perangkat/browser tidak mendukung biometrik web');
-      return;
-    }
-    try {
-      const challenge = crypto.getRandomValues(new Uint8Array(32));
-      const userId = crypto.getRandomValues(new Uint8Array(16));
-      const credential = await navigator.credentials.create({
-        publicKey: {
-          challenge,
-          rp: { name: 'Aurum Ledger' },
-          user: {
-            id: userId,
-            name: 'aurum-owner@local',
-            displayName: 'Pemilik Aurum Ledger'
-          },
-          pubKeyCredParams: [
-            { alg: -7, type: 'public-key' },
-            { alg: -257, type: 'public-key' }
-          ],
-          authenticatorSelection: {
-            authenticatorAttachment: 'platform',
-            userVerification: 'required'
-          },
-          timeout: 60000
-        }
-      });
-      if (credential) {
-        localStorage.setItem(BIO_CRED_KEY, bufToB64(credential.rawId));
-        bioBtn.classList.remove('hidden');
-        showToast('Sidik jari / biometrik aktif di perangkat ini');
+  if (enableBtn) {
+    enableBtn.textContent = 'Aktifkan Face ID / Biometrik';
+    enableBtn.addEventListener('click', async () => {
+      if (!window.PublicKeyCredential) {
+        showToast('Perangkat atau browser tidak mendukung Face ID / biometrik web');
+        return;
       }
-    } catch (err) {
-      showToast('Aktivasi sidik jari dibatalkan atau gagal');
-    }
-  });
+      try {
+        const challenge = crypto.getRandomValues(new Uint8Array(32));
+        const userId = crypto.getRandomValues(new Uint8Array(16));
+        const credential = await navigator.credentials.create({
+          publicKey: {
+            challenge,
+            rp: { name: 'Aurum Ledger' },
+            user: {
+              id: userId,
+              name: 'aurum-owner@local',
+              displayName: 'Pemilik Aurum Ledger'
+            },
+            pubKeyCredParams: [
+              { alg: -7, type: 'public-key' },
+              { alg: -257, type: 'public-key' }
+            ],
+            authenticatorSelection: {
+              authenticatorAttachment: 'platform',
+              userVerification: 'required'
+            },
+            timeout: 60000
+          }
+        });
+        if (credential) {
+          localStorage.setItem(BIO_CRED_KEY, bufToB64(credential.rawId));
+          if (bioBtn) bioBtn.classList.remove('hidden');
+          showToast('Face ID / biometrik aktif di perangkat ini');
+        }
+      } catch (err) {
+        showToast('Aktivasi Face ID / biometrik dibatalkan atau gagal');
+      }
+    });
+  }
 
-  document.getElementById('btn-disable-biometric').addEventListener('click', () => {
-    localStorage.removeItem(BIO_CRED_KEY);
-    bioBtn.classList.add('hidden');
-    showToast('Sidik jari dinonaktifkan');
-  });
+  const disableBtn = document.getElementById('btn-disable-biometric');
+  if (disableBtn) {
+    disableBtn.addEventListener('click', () => {
+      localStorage.removeItem(BIO_CRED_KEY);
+      if (bioBtn) bioBtn.classList.add('hidden');
+      showToast('Face ID / biometrik dinonaktifkan');
+    });
+  }
 }
 
 async function loginWithBiometric() {
@@ -173,10 +184,10 @@ async function loginWithBiometric() {
     });
     if (assertion) {
       unlockApp();
-      showToast('Terbuka dengan biometrik');
+      showToast('Terbuka dengan Face ID / biometrik');
     }
   } catch (err) {
-    showToast('Verifikasi sidik jari gagal');
+    showToast('Verifikasi Face ID / biometrik gagal');
   }
 }
 
@@ -188,8 +199,8 @@ function applyFetchedPayload(json, silentToast = false) {
       localStorage.setItem('aurum_pin', state.pengaturan.PIN);
     }
     renderAll();
-    if (!silentToast) showToast('Data diperbarui');
-  } else {
+    if (!silentToast) showToast('Data tersinkron');
+  } else if (!silentToast) {
     showToast('Server error: ' + ((json && json.message) || 'Gagal memuat'));
   }
 }
@@ -226,13 +237,17 @@ function fetchViaJsonp(queryParams = '') {
 }
 
 async function fetchData(silentToast = false) {
-  if (!silentToast) showToast('Menyinkronkan data...');
+  if (state.isSyncing) return;
+  state.isSyncing = true;
+  if (!silentToast) showToast('Menyinkronkan...');
   try {
     const jsonpData = await fetchViaJsonp('action=get');
     applyFetchedPayload(jsonpData, silentToast);
   } catch (err) {
     console.error('Fetch error:', err);
-    showToast('Gagal memuat: ' + err.message);
+    if (!silentToast) showToast('Gagal sinkron: ' + err.message);
+  } finally {
+    state.isSyncing = false;
   }
 }
 
@@ -249,10 +264,22 @@ function buildPayloadQuery(payload) {
   return parts.join('&');
 }
 
-async function postAction(payload) {
-  showToast('Menyimpan ke server...');
+function syncMutationBackground(payload, onErrorRollback = null) {
   const query = buildPayloadQuery(payload);
-  return await fetchViaJsonp(query);
+  fetchViaJsonp(query)
+    .then((resJson) => {
+      if (resJson && resJson.status === 'error') {
+        if (onErrorRollback) onErrorRollback();
+        showToast('Gagal simpan ke Sheet: ' + (resJson.message || 'Error'));
+        return;
+      }
+      setTimeout(() => fetchData(true), 400);
+    })
+    .catch((err) => {
+      console.error('Background sync error:', err);
+      if (onErrorRollback) onErrorRollback();
+      showToast('Sinkron Sheet tertunda: ' + err.message);
+    });
 }
 
 function renderAll() {
@@ -453,7 +480,7 @@ function initEventListeners() {
   document.getElementById('btn-lock').addEventListener('click', () => {
     document.getElementById('app-container').classList.add('hidden');
     document.getElementById('pin-screen').classList.remove('hidden');
-    document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau Sidik Jari';
+    document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau Face ID / Biometrik';
   });
 
   document.getElementById('fab-add').addEventListener('click', () => {
@@ -463,6 +490,7 @@ function initEventListeners() {
     document.getElementById('trx-catatan').value = '';
     setTransactionType('pengeluaran');
     document.getElementById('modal-transaksi').classList.remove('hidden');
+    setTimeout(() => document.getElementById('trx-nominal').focus(), 50);
   });
 
   document.getElementById('btn-close-modal').addEventListener('click', () => {
@@ -473,7 +501,7 @@ function initEventListeners() {
     btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
   });
 
-  document.getElementById('transaksi-form').addEventListener('submit', async (e) => {
+  document.getElementById('transaksi-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const nominal = parseRupiah(document.getElementById('trx-nominal').value);
     if (!nominal) {
@@ -481,35 +509,50 @@ function initEventListeners() {
       return;
     }
 
-    const id = document.getElementById('trx-id').value;
-    const payload = {
-      action: id ? 'edit' : 'add',
-      id: id,
+    const existingId = document.getElementById('trx-id').value;
+    const isEdit = Boolean(existingId);
+    const tempId = existingId || ('TRX-' + Date.now());
+    const newItem = {
+      id: tempId,
       tipe: state.selectedType,
-      nominal: nominal,
+      nominal,
       tanggal: document.getElementById('trx-tanggal').value,
       dompet: document.getElementById('trx-dompet').value,
       kategori: document.getElementById('trx-kategori').value,
       catatan: document.getElementById('trx-catatan').value.trim()
     };
 
-    document.getElementById('modal-transaksi').classList.add('hidden');
+    const prevTransaksi = [...state.transaksi];
 
-    try {
-      const resJson = await postAction(payload);
-      if (resJson && resJson.status === 'error') {
-        showToast('Gagal simpan: ' + (resJson.message || 'Error server'));
-        return;
-      }
-      showToast('Transaksi tersimpan, memuat ulang...');
-      setTimeout(() => fetchData(true), 600);
-    } catch (err) {
-      console.error('Submit error:', err);
-      showToast('Gagal menyimpan: ' + err.message);
+    if (isEdit) {
+      state.transaksi = state.transaksi.map((t) => (t.id === existingId ? newItem : t));
+    } else {
+      state.transaksi.unshift(newItem);
     }
+
+    document.getElementById('modal-transaksi').classList.add('hidden');
+    renderAll();
+    showToast(isEdit ? 'Transaksi diperbarui' : 'Transaksi tersimpan');
+
+    syncMutationBackground(
+      {
+        action: isEdit ? 'edit' : 'add',
+        id: existingId,
+        tipe: newItem.tipe,
+        nominal: newItem.nominal,
+        tanggal: newItem.tanggal,
+        dompet: newItem.dompet,
+        kategori: newItem.kategori,
+        catatan: newItem.catatan
+      },
+      () => {
+        state.transaksi = prevTransaksi;
+        renderAll();
+      }
+    );
   });
 
-  document.getElementById('settings-form').addEventListener('submit', async (e) => {
+  document.getElementById('settings-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const newPin = document.getElementById('set-pin').value.trim();
     if (!/^\d{6}$/.test(newPin)) {
@@ -517,6 +560,7 @@ function initEventListeners() {
       return;
     }
 
+    const prevSettings = { ...state.pengaturan };
     const updated = {
       Batas_Pengeluaran: String(parseRupiah(document.getElementById('set-batas').value)),
       Target_Tabungan: String(parseRupiah(document.getElementById('set-target').value)),
@@ -525,17 +569,16 @@ function initEventListeners() {
 
     state.pengaturan = updated;
     localStorage.setItem('aurum_pin', newPin);
-    try {
-      const resJson = await postAction({ action: 'update_settings', pengaturan: updated });
-      if (resJson && resJson.status === 'error') {
-        showToast('Gagal simpan pengaturan: ' + (resJson.message || 'Error server'));
-        return;
+    renderAll();
+    showToast('Pengaturan disimpan');
+
+    syncMutationBackground(
+      { action: 'update_settings', pengaturan: updated },
+      () => {
+        state.pengaturan = prevSettings;
+        renderAll();
       }
-      renderAll();
-      showToast('Pengaturan berhasil disimpan');
-    } catch (err) {
-      showToast('Gagal simpan pengaturan: ' + err.message);
-    }
+    );
   });
 }
 
@@ -562,19 +605,19 @@ window.openEditModal = (id) => {
   document.getElementById('modal-transaksi').classList.remove('hidden');
 };
 
-window.deleteTransaksi = async (id, tipe) => {
-  if (!confirm('Hapus transaksi ini secara permanen?')) return;
-  try {
-    const resJson = await postAction({ action: 'delete', id, tipe });
-    if (resJson && resJson.status === 'error') {
-      showToast('Gagal menghapus: ' + (resJson.message || 'Error server'));
-      return;
+window.deleteTransaksi = (id, tipe) => {
+  const prevTransaksi = [...state.transaksi];
+  state.transaksi = state.transaksi.filter((t) => t.id !== id);
+  renderAll();
+  showToast('Transaksi dihapus');
+
+  syncMutationBackground(
+    { action: 'delete', id, tipe },
+    () => {
+      state.transaksi = prevTransaksi;
+      renderAll();
     }
-    showToast('Transaksi dihapus');
-    setTimeout(() => fetchData(true), 600);
-  } catch (err) {
-    showToast('Gagal menghapus: ' + err.message);
-  }
+  );
 };
 
 function showToast(msg) {
@@ -582,7 +625,7 @@ function showToast(msg) {
   toast.textContent = msg;
   toast.classList.remove('hidden');
   clearTimeout(window.toastTimer);
-  window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 2600);
+  window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 1800);
 }
 
 if ('serviceWorker' in navigator) {
