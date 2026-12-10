@@ -17,11 +17,16 @@
     <div class="pin-box">
       <div class="brand-emblem">✦</div>
       <h1 class="brand-title">AURUM LEDGER</h1>
-      <p id="pin-status" class="pin-subtitle">Masukkan 6 Digit PIN atau Face ID / Biometrik</p>
+      <p id="pin-status" class="pin-subtitle">Masukkan 6 Digit PIN atau pilih metode biometrik</p>
 
-      <button id="btn-biometric-login" type="button" class="bio-trigger hidden">
-        <span>Buka dengan Face ID / Biometrik</span>
-      </button>
+      <div class="bio-choice-row">
+        <button id="btn-login-fingerprint" type="button" class="bio-trigger hidden">
+          <span> fingerprint / Sidik Jari</span>
+        </button>
+        <button id="btn-login-faceid" type="button" class="bio-trigger hidden">
+          <span>☻ Face ID</span>
+        </button>
+      </div>
 
       <div id="pin-dots" class="pin-dots">
         <span></span><span></span><span></span><span></span><span></span><span></span>
@@ -50,8 +55,9 @@
   <div id="app-container" class="app-wrapper hidden">
     <header class="top-bar">
       <div>
-        <span class="app-eyebrow">PERSONAL WEALTH</span>
+        <span id="corner-greeting" class="app-eyebrow">SELAMAT DATANG, SURURI AL FARUQ</span>
         <h2 class="app-heading">Aurum Ledger</h2>
+        <div id="corner-date" class="corner-date-text"></div>
       </div>
       <div class="top-actions">
         <button id="btn-sync" type="button" class="icon-btn" title="Sinkronkan Data">↻</button>
@@ -223,12 +229,13 @@
       </div>
 
       <div class="glass-panel form-stack">
-        <h3 class="section-subtitle">Keamanan Face ID / Biometrik</h3>
-        <p class="bio-desc">Gunakan Face ID, Touch ID, atau sidik jari perangkat agar buka aplikasi lebih cepat selain PIN.</p>
+        <h3 class="section-subtitle">Pilihan Sidik Jari &amp; Face ID</h3>
+        <p class="bio-desc">Atur metode buka kunci cepat secara terpisah: Sidik Jari atau Face ID.</p>
         <div class="bio-actions">
-          <button type="button" id="btn-enable-biometric" class="btn-outline-gold">Aktifkan Face ID / Biometrik</button>
-          <button type="button" id="btn-disable-biometric" class="btn-ghost-muted">Nonaktifkan</button>
+          <button type="button" id="btn-enable-fingerprint" class="btn-outline-gold">Aktifkan Sidik Jari</button>
+          <button type="button" id="btn-enable-faceid" class="btn-outline-gold">Aktifkan Face ID</button>
         </div>
+        <button type="button" id="btn-disable-biometric" class="btn-ghost-muted">Nonaktifkan Semua Biometrik</button>
       </div>
 
       <form id="settings-form" class="glass-panel form-stack">
