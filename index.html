@@ -21,10 +21,10 @@
 
       <div class="bio-choice-row">
         <button id="btn-login-fingerprint" type="button" class="bio-trigger hidden">
-          <span> fingerprint / Sidik Jari</span>
+          <span>Buka dengan Sidik Jari</span>
         </button>
         <button id="btn-login-faceid" type="button" class="bio-trigger hidden">
-          <span>☻ Face ID</span>
+          <span>Buka dengan Face ID</span>
         </button>
       </div>
 
@@ -109,10 +109,11 @@
     </section>
 
     <!-- NAVIGASI TAB -->
-    <nav class="nav-tabs">
+    <nav class="nav-tabs nav-tabs-4">
       <button type="button" class="nav-btn active" data-tab="tab-transaksi">Riwayat</button>
       <button type="button" class="nav-btn" data-tab="tab-laporan">Laporan</button>
-      <button type="button" class="nav-btn" data-tab="tab-pengaturan">Pengaturan</button>
+      <button type="button" class="nav-btn" data-tab="tab-asisten">Asisten</button>
+      <button type="button" class="nav-btn" data-tab="tab-pengaturan">Setelan</button>
     </nav>
 
     <!-- TAB 1: RIWAYAT & BUDGET -->
@@ -162,12 +163,14 @@
       <div id="transaction-list" class="transaction-list"></div>
     </main>
 
-    <!-- TAB 2: LAPORAN & ANALITIK -->
+    <!-- TAB 2: LAPORAN & REKAPAN PDF KE WA -->
     <section id="tab-laporan" class="tab-content">
       <div class="glass-panel">
         <div class="panel-header">
           <span>Ringkasan Bulan <strong id="report-month-label">-</strong></span>
+          <button type="button" id="btn-export-pdf-wa" class="btn-mini-gold">Kirim PDF ke WA</button>
         </div>
+        <div id="swell-highlight-box" class="swell-box">Memuat sorotan pembengkakan...</div>
         <div class="report-summary-grid">
           <div class="report-stat">
             <small>Total Pemasukan</small>
@@ -208,34 +211,67 @@
       </div>
     </section>
 
-    <!-- TAB 3: PENGATURAN -->
+    <!-- TAB 3: ASISTEN KEUANGAN (KONSULTASI ONLINE AI) -->
+    <section id="tab-asisten" class="tab-content">
+      <div class="glass-panel form-stack">
+        <div class="panel-header">
+          <div>
+            <h3 class="section-subtitle">Asisten Keuangan AI</h3>
+            <p class="bio-desc">Konsultasi cepat berbasis data transaksi bulan aktif</p>
+          </div>
+          <span id="ai-mode-badge" class="mode-pill">Analitik Lokal</span>
+        </div>
+
+        <div class="quick-prompts">
+          <button type="button" class="prompt-chip" data-prompt="Di kategori mana pengeluaran gua paling membengkak bulan ini dan berapa sisa aman per hari?">Titik Bengkak</button>
+          <button type="button" class="prompt-chip" data-prompt="Simulasikan kalau minggu ini gua keluar Rp 250.000 buat makan dan bensin, aman nggak?">Simulasi 250rb</button>
+          <button type="button" class="prompt-chip" data-prompt="Kategori mana yang paling masuk akal ditekan biar arus kas bulan ini lebih sehat?">Saran Hemat</button>
+        </div>
+
+        <div id="ai-chat-messages" class="chat-feed"></div>
+
+        <form id="ai-chat-form" class="chat-input-row">
+          <input type="text" id="ai-chat-input" class="input-glass" placeholder="Tanya soal budget, kategori bengkak, atau simulasi..." required />
+          <button type="submit" class="btn-gold btn-send">Kirim</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- TAB 4: PENGATURAN -->
     <section id="tab-pengaturan" class="tab-content">
       <div class="glass-panel form-stack">
-        <h3 class="section-subtitle">Tema Gradasi Tampilan</h3>
+        <h3 class="section-subtitle">Tema Tampilan</h3>
         <div id="theme-selector" class="theme-grid">
           <button type="button" class="theme-chip active" data-theme="aurora">
             <span class="theme-swatches"><i style="background:#C94C63"></i><i style="background:#D88725"></i><i style="background:#1A7F72"></i></span>
-            <span>Aurora Warm</span>
+            <span>Clean Ivory</span>
           </button>
           <button type="button" class="theme-chip" data-theme="emerald">
             <span class="theme-swatches"><i style="background:#137A63"></i><i style="background:#2A7B9B"></i><i style="background:#C48B28"></i></span>
-            <span>Emerald Ocean</span>
+            <span>Sage Mint</span>
           </button>
           <button type="button" class="theme-chip" data-theme="berry">
             <span class="theme-swatches"><i style="background:#7A3E78"></i><i style="background:#C85A53"></i><i style="background:#46699F"></i></span>
-            <span>Royal Berry</span>
+            <span>Soft Plum</span>
           </button>
         </div>
       </div>
 
       <div class="glass-panel form-stack">
         <h3 class="section-subtitle">Pilihan Sidik Jari &amp; Face ID</h3>
-        <p class="bio-desc">Atur metode buka kunci cepat secara terpisah: Sidik Jari atau Face ID.</p>
+        <p class="bio-desc">Catatan: pada beberapa HP/browser, prompt biometrik sistem bisa memunculkan sensor sidik jari bawaan perangkat meski tombol Face ID dipilih.</p>
         <div class="bio-actions">
           <button type="button" id="btn-enable-fingerprint" class="btn-outline-gold">Aktifkan Sidik Jari</button>
           <button type="button" id="btn-enable-faceid" class="btn-outline-gold">Aktifkan Face ID</button>
         </div>
         <button type="button" id="btn-disable-biometric" class="btn-ghost-muted">Nonaktifkan Semua Biometrik</button>
+      </div>
+
+      <div class="glass-panel form-stack">
+        <h3 class="section-subtitle">Koneksi Endpoint Asisten AI (Opsional)</h3>
+        <p class="bio-desc">Kosongkan bila ingin memakai mesin analitik &amp; simulasi langsung di perangkat, atau isi URL *endpoint* AI perantara Anda.</p>
+        <input type="url" id="set-ai-endpoint" class="input-glass" placeholder="https://script.google.com/macros/s/.../exec" />
+        <button type="button" id="btn-save-ai-endpoint" class="btn-outline-gold">Simpan Endpoint AI</button>
       </div>
 
       <form id="settings-form" class="glass-panel form-stack">
