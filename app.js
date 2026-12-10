@@ -1,1119 +1,1245 @@
-const API_URL = 'https://script.google.com/macros/s/AKfycbybmLegzQHn0ohhoQ9eErq5-dm75fcEe00qrDlLG7_Nk2uyv7C0j609Eu0YoRuJZy_E/exec';
-const FINGERPRINT_CRED_KEY = 'aurum_bio_fingerprint_id';
-const FACEID_CRED_KEY = 'aurum_bio_faceid_id';
-const LEGACY_BIO_CRED_KEY = 'aurum_bio_cred_id';
-const THEME_KEY = 'aurum_theme';
-const USER_DISPLAY_NAME = 'Sururi Al Faruq';
-
-const KATEGORI_MAP = {
-  pengeluaran: ['Makan & Minum', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Kebutuhan Kerja', 'Hiburan', 'Kesehatan', 'Lainnya'],
-  pemasukan: ['Gaji / Honor', 'Hasil Usaha', 'Bonus / Komisi', 'Investasi', 'Lainnya']
-};
-
-let state = {
-  transaksi: [],
-  pengaturan: {
-    PIN: '123456',
-    Batas_Pengeluaran: '3000000',
-    Target_Tabungan: '5000000'
-  },
-  isPrivacyHidden: false,
-  selectedType: 'pengeluaran',
-  enteredPin: '',
-  isSyncing: false,
-  pendingPinLockUntil: 0,
-  theme: 'aurora'
-};
-
-let isReportStackExpanded = false;
-let isHistoryStackExpanded = true;
-let activeSwipedCard = null;
-let lastAlertToastKey = '';
-
-const formatRupiah = (angka) => {
-  const num = Number(angka) || 0;
-  const prefix = num < 0 ? '-Rp ' : 'Rp ';
-  return prefix + Math.abs(num).toLocaleString('id-ID');
-};
-
-const parseRupiah = (str) => Number(String(str).replace(/\D/g, '')) || 0;
-
-const normalizePin = (val) => String(val ?? '').replace(/\D/g, '').trim();
-
-function getTimeGreeting(date = new Date()) {
-  const hour = date.getHours();
-  if (hour >= 4 && hour < 11) return 'Selamat pagi';
-  if (hour >= 11 && hour < 15) return 'Selamat siang';
-  if (hour >= 15 && hour < 18) return 'Selamat sore';
-  return 'Selamat malam';
+:root {
+  --bg-base: #F7F4EE;
+  --surface: #FFFDF9;
+  --ink-dark: #1E1A16;
+  --ink-muted: #6A6157;
+  --gold-main: #B6852E;
+  --gold-light: #F6E2B3;
+  --gold-dark: #745112;
+  --terracotta: #B8523B;
+  --amber: #C9822B;
+  --teal: #1E7A6E;
+  --royal-blue: #34628E;
+  --rose-coral: #B84A62;
+  --card-grad-1: #1E1916;
+  --card-grad-2: #34261E;
+  --card-grad-3: #4E3524;
+  --card-grad-4: #243E3C;
+  --line-soft: rgba(30, 26, 22, 0.09);
+  --ease-ios: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-function updateCornerHeaderClock() {
-  const now = new Date();
-  const greetingEl = document.getElementById('corner-greeting');
-  const dateEl = document.getElementById('corner-date');
+body[data-theme="emerald"] {
+  --bg-base: #F1F6F4;
+  --terracotta: #1B7562;
+  --amber: #2A7890;
+  --teal: #187C5C;
+  --rose-coral: #238694;
+  --card-grad-1: #132421;
+  --card-grad-2: #1B3A35;
+  --card-grad-3: #224F4D;
+  --card-grad-4: #36472B;
+}
 
-  if (greetingEl) {
-    greetingEl.textContent = `${getTimeGreeting(now)}, ${USER_DISPLAY_NAME}`;
+body[data-theme="berry"] {
+  --bg-base: #F6F1F7;
+  --terracotta: #964163;
+  --amber: #B86B3E;
+  --teal: #2B756B;
+  --rose-coral: #A84672;
+  --card-grad-1: #201526;
+  --card-grad-2: #362242;
+  --card-grad-3: #522E4B;
+  --card-grad-4: #2A4161;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body {
+  min-height: 100dvh;
+  background-color: var(--bg-base);
+  color: var(--ink-dark);
+  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.45;
+  transition: background-color 0.3s var(--ease-ios);
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* --- PIN & BIOMETRIK --- */
+.pin-overlay {
+  position: fixed;
+  inset: 0;
+  padding: calc(20px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
+  background: linear-gradient(165deg, #FAF7F2 0%, var(--bg-base) 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 999;
+}
+
+.pin-box {
+  width: 100%;
+  max-width: 356px;
+  text-align: center;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 26px;
+  padding: 26px 20px 22px;
+  box-shadow: 0 18px 42px rgba(30, 26, 22, 0.08);
+}
+
+.brand-emblem {
+  font-size: 24px;
+  color: var(--gold-main);
+  margin-bottom: 4px;
+}
+
+.brand-title {
+  font-family: 'Cinzel', serif;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  color: var(--ink-dark);
+}
+
+.pin-subtitle {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-top: 6px;
+}
+
+.bio-choice-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.bio-choice-row:has(.bio-trigger:not(.hidden):only-child) {
+  grid-template-columns: 1fr;
+}
+
+.bio-trigger {
+  width: 100%;
+  padding: 10px 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(182, 133, 46, 0.36);
+  background: #FAF5EB;
+  color: var(--ink-dark);
+  font-weight: 700;
+  font-size: 11.5px;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.2s ease;
+}
+
+.bio-trigger:active {
+  transform: scale(0.97);
+  background: #F2E7D0;
+}
+
+.pin-dots {
+  display: flex;
+  justify-content: center;
+  gap: 12px;
+  margin: 20px 0;
+}
+
+.pin-dots span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.5px solid var(--gold-main);
+  background: transparent;
+  transition: all 0.2s var(--ease-ios);
+}
+
+.pin-dots span.filled {
+  background: var(--gold-main);
+  transform: scale(1.15);
+}
+
+.pin-dots.shake {
+  animation: shake 0.35s ease;
+}
+
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-8px); }
+  75% { transform: translateX(8px); }
+}
+
+.keypad {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.keypad button {
+  height: 52px;
+  border-radius: 14px;
+  border: 1px solid var(--line-soft);
+  background: #FCFBF8;
+  color: var(--ink-dark);
+  font-size: 18px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.keypad button:active {
+  background: #EFE7D8;
+  transform: scale(0.96);
+}
+
+.keypad .key-fn {
+  color: var(--terracotta);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.pin-hint {
+  margin-top: 14px;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* --- LAYOUT UTAMA --- */
+.app-wrapper {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: calc(16px + env(safe-area-inset-top)) 16px calc(96px + env(safe-area-inset-bottom));
+}
+
+.top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.app-eyebrow {
+  display: block;
+  font-size: 11px;
+  letter-spacing: 0.4px;
+  font-weight: 700;
+  color: var(--gold-dark);
+}
+
+.app-heading {
+  font-family: 'Cinzel', serif;
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--ink-dark);
+  margin-top: 1px;
+}
+
+.corner-date-text {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+.top-actions {
+  display: flex;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  border: 1px solid var(--line-soft);
+  background: var(--surface);
+  color: var(--ink-dark);
+  font-size: 14px;
+  cursor: pointer;
+}
+
+/* --- KARTU SALDO UTAMA --- */
+.wealth-card {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--card-grad-1) 0%, var(--card-grad-2) 55%, var(--card-grad-3) 100%);
+  border: 1px solid rgba(246, 226, 179, 0.25);
+  border-radius: 24px;
+  padding: 20px;
+  color: #FFFDF9;
+  box-shadow: 0 14px 32px rgba(30, 26, 22, 0.14);
+  margin-bottom: 14px;
+}
+
+.card-glow {
+  position: absolute;
+  top: -45px;
+  right: -35px;
+  width: 170px;
+  height: 170px;
+  background: radial-gradient(circle, rgba(246, 226, 179, 0.22) 0%, transparent 72%);
+  pointer-events: none;
+}
+
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.card-label {
+  font-size: 10.5px;
+  letter-spacing: 2px;
+  color: var(--gold-light);
+  font-weight: 700;
+}
+
+.privacy-btn {
+  background: rgba(255, 253, 249, 0.12);
+  border: 1px solid rgba(246, 226, 179, 0.28);
+  border-radius: 8px;
+  padding: 4px 8px;
+  color: var(--gold-light);
+  cursor: pointer;
+  font-size: 12px;
+}
+
+.balance-amount {
+  font-size: 29px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+  margin: 8px 0 14px;
+  color: #FFFFFF;
+}
+
+.wallet-pills {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.wallet-pill {
+  background: rgba(255, 253, 249, 0.08);
+  border: 1px solid rgba(255, 253, 249, 0.12);
+  border-radius: 13px;
+  padding: 8px 10px;
+}
+
+.wallet-pill span {
+  display: block;
+  font-size: 10px;
+  color: rgba(255, 253, 249, 0.72);
+}
+
+.wallet-pill strong {
+  font-size: 12px;
+  font-weight: 600;
+  color: #FFFDF9;
+}
+
+.cashflow-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 253, 249, 0.14);
+}
+
+.cf-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.cf-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.cf-item.income .cf-dot {
+  background: rgba(30, 122, 110, 0.35);
+  color: #88E6D6;
+}
+
+.cf-item.expense .cf-dot {
+  background: rgba(184, 82, 59, 0.35);
+  color: #F7A896;
+}
+
+.cf-item small {
+  font-size: 10.5px;
+  color: rgba(255, 253, 249, 0.72);
+}
+
+.cf-item p {
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFDF9;
+}
+
+.cf-divider {
+  width: 1px;
+  height: 26px;
+  background: rgba(255, 253, 249, 0.14);
+}
+
+/* --- NAVIGASI TAB --- */
+.nav-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  background: #ECE6DC;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 4px;
+  margin-bottom: 14px;
+  gap: 2px;
+}
+
+.nav-btn {
+  background: transparent;
+  border: none;
+  color: var(--ink-muted);
+  padding: 8px 4px;
+  border-radius: 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s var(--ease-ios);
+}
+
+.nav-btn.active {
+  background: var(--surface);
+  color: var(--ink-dark);
+  font-weight: 700;
+  box-shadow: 0 3px 10px rgba(30, 26, 22, 0.08);
+}
+
+.tab-content {
+  display: none;
+}
+
+.tab-content.active {
+  display: block;
+}
+
+/* --- ALERT & PROGRESS --- */
+.budget-alert-banner {
+  margin-bottom: 12px;
+  padding: 10px 13px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 600;
+  border: 1px solid var(--line-soft);
+}
+
+.budget-alert-banner.warn {
+  background: #FDF4E3;
+  color: #7A4B0E;
+  border-left: 3.5px solid var(--amber);
+}
+
+.budget-alert-banner.danger {
+  background: #FDEAE7;
+  color: #84251B;
+  border-left: 3.5px solid var(--terracotta);
+}
+
+.daily-pace-note {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--line-soft);
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.glass-panel {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+  padding: 15px;
+  box-shadow: 0 6px 20px rgba(30, 26, 22, 0.04);
+  margin-bottom: 12px;
+}
+
+.panel-header,
+.panel-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.panel-footer {
+  margin-top: 8px;
+  color: var(--ink-muted);
+  font-size: 11.5px;
+}
+
+.gold-text {
+  color: var(--gold-dark);
+  font-weight: 700;
+}
+
+.text-emerald {
+  color: var(--teal);
+}
+
+.text-danger {
+  color: var(--terracotta);
+}
+
+.progress-track {
+  width: 100%;
+  height: 7px;
+  background: rgba(30, 26, 22, 0.08);
+  border-radius: 99px;
+  overflow: hidden;
+  margin-top: 10px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--teal), var(--gold-main));
+  border-radius: 99px;
+  transition: width 0.35s var(--ease-ios);
+}
+
+.progress-fill.warning {
+  background: var(--amber);
+}
+
+.progress-fill.danger {
+  background: var(--terracotta);
+}
+
+/* --- FILTER & TRANSAKSI --- */
+.filter-bar {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.filter-bar-sub,
+.search-wrap {
+  margin-bottom: 8px;
+}
+
+.input-glass {
+  width: 100%;
+  background: #FCFBF8;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  padding: 10px 12px;
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.input-glass:focus {
+  border-color: var(--gold-main);
+}
+
+.trx-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 6px 0 8px;
+  padding: 0 2px;
+}
+
+.trx-hint-text {
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+.transaction-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.transaction-list.ios-notif-stack.collapsed {
+  padding-bottom: 22px;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item {
+  position: relative;
+  margin-top: -54px;
+  transition: transform 0.3s var(--ease-ios), margin-top 0.3s var(--ease-ios), opacity 0.25s ease;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:first-child {
+  margin-top: 0;
+  z-index: 30;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:nth-child(2) {
+  transform: scale(0.955) translateY(2px);
+  opacity: 0.92;
+  z-index: 29;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:nth-child(3) {
+  transform: scale(0.91) translateY(4px);
+  opacity: 0.8;
+  z-index: 28;
+}
+
+.transaction-list.ios-notif-stack.collapsed .swipe-item:nth-child(n+4) {
+  display: none;
+}
+
+.swipe-item {
+  position: relative;
+  overflow: hidden;
+  border-radius: 16px;
+}
+
+.swipe-actions-tray {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  padding: 3px;
+  z-index: 1;
+}
+
+.swipe-action-btn {
+  border: none;
+  border-radius: 12px;
+  padding: 0 13px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #FFFDF9;
+  cursor: pointer;
+}
+
+.swipe-action-btn.edit {
+  background: var(--amber);
+}
+
+.swipe-action-btn.delete {
+  background: var(--terracotta);
+}
+
+.trx-card {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-left: 3.5px solid var(--gold-main);
+  border-radius: 16px;
+  padding: 11px 13px;
+  touch-action: pan-y;
+  user-select: none;
+  transition: transform 0.3s var(--ease-ios);
+}
+
+.trx-card.income-card {
+  border-left-color: var(--teal);
+}
+
+.trx-card.expense-card {
+  border-left-color: var(--terracotta);
+}
+
+.trx-card.dragging {
+  transition: none;
+}
+
+.trx-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.trx-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  flex-shrink: 0;
+  background: #F4EFE8;
+}
+
+.trx-info {
+  min-width: 0;
+}
+
+.trx-info h4 {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trx-meta {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trx-right {
+  text-align: right;
+  flex-shrink: 0;
+  margin-left: 8px;
+}
+
+.trx-amount {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.trx-swipe-cue {
+  display: block;
+  font-size: 10px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+}
+
+/* --- LAPORAN & PDF WA --- */
+.btn-mini-gold {
+  padding: 7px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(182, 133, 46, 0.35);
+  background: #F9F2E4;
+  color: var(--gold-dark);
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.swell-box {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border-radius: 13px;
+  background: #FAF5EC;
+  border: 1px solid rgba(182, 133, 46, 0.22);
+  font-size: 12px;
+  color: var(--ink-dark);
+}
+
+.report-summary-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.report-stat {
+  background: #FCFBF8;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  padding: 11px;
+}
+
+.report-stat small {
+  display: block;
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 3px;
+}
+
+.breakdown-header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.stack-toggle-btn {
+  padding: 5px 11px;
+  border-radius: 99px;
+  border: 1px solid var(--line-soft);
+  background: #FAF6F0;
+  color: var(--ink-dark);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ios-notif-stack {
+  position: relative;
+}
+
+.ios-notif-stack.collapsed {
+  padding-bottom: 24px;
+}
+
+.ios-notif-stack.collapsed .ios-notif-card {
+  position: relative;
+  margin-top: -56px;
+  transition: transform 0.3s var(--ease-ios), margin-top 0.3s var(--ease-ios), opacity 0.25s ease;
+}
+
+.ios-notif-stack.collapsed .ios-notif-card:first-child {
+  margin-top: 0;
+  z-index: 30;
+}
+
+.ios-notif-stack.collapsed .ios-notif-card:nth-child(2) {
+  transform: scale(0.955) translateY(2px);
+  opacity: 0.92;
+  z-index: 29;
+}
+
+.ios-notif-stack.collapsed .ios-notif-card:nth-child(3) {
+  transform: scale(0.91) translateY(4px);
+  opacity: 0.8;
+  z-index: 28;
+}
+
+.ios-notif-stack.collapsed .ios-notif-card:nth-child(n+4) {
+  display: none;
+}
+
+.ios-notif-stack.expanded {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ios-notif-card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-left: 3.5px solid var(--notif-color, var(--terracotta));
+  box-shadow: 0 6px 16px rgba(30, 26, 22, 0.06);
+  border-radius: 16px;
+  padding: 11px 13px;
+  cursor: pointer;
+  touch-action: pan-y;
+}
+
+.ios-notif-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.ios-app-badge {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  background: var(--notif-color, var(--terracotta));
+  color: #FFFDF9;
+  font-size: 14px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.ios-sub-pill {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--ink-dark);
+  border: 1px solid var(--line-soft);
+  font-size: 9.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+}
+
+.ios-notif-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.ios-notif-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.ios-notif-title {
+  font-size: 13px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ios-notif-time {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--notif-color, var(--ink-muted));
+}
+
+.ios-notif-desc {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ios-notif-nominal {
+  font-weight: 700;
+  color: var(--ink-dark);
+}
+
+.ios-notif-progress {
+  margin-top: 7px;
+  height: 4px;
+  width: 100%;
+  border-radius: 99px;
+  background: rgba(30, 26, 22, 0.08);
+  overflow: hidden;
+}
+
+.ios-notif-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 99px;
+  background: var(--notif-color, var(--gold-main));
+}
+
+.ios-stack-caption {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: var(--ink-muted);
+}
+
+/* --- ASISTEN KEUANGAN AI --- */
+.mode-pill {
+  padding: 4px 10px;
+  border-radius: 99px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #F4EFE6;
+  color: var(--gold-dark);
+  border: 1px solid var(--line-soft);
+}
+
+.quick-prompts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.prompt-chip {
+  padding: 6px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line-soft);
+  background: #FAF7F2;
+  color: var(--ink-dark);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.prompt-chip:active {
+  background: #EFE7D8;
+}
+
+.chat-feed {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 310px;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.chat-bubble {
+  padding: 10px 12px;
+  border-radius: 14px;
+  font-size: 12.5px;
+  white-space: pre-line;
+  line-height: 1.48;
+}
+
+.chat-bubble.assistant {
+  background: #F7F3EB;
+  border: 1px solid var(--line-soft);
+  color: var(--ink-dark);
+}
+
+.chat-bubble.user {
+  align-self: flex-end;
+  max-width: 85%;
+  background: var(--card-grad-1);
+  color: #FFFDF9;
+}
+
+.chat-input-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.btn-send {
+  margin-top: 0;
+  padding: 10px 14px;
+  flex-shrink: 0;
+}
+
+/* --- PENGATURAN --- */
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.theme-chip {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 8px;
+  border-radius: 13px;
+  border: 1px solid var(--line-soft);
+  background: #FCFBF8;
+  color: var(--ink-dark);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.theme-chip.active {
+  border-color: var(--gold-main);
+  background: #FAF3E3;
+}
+
+.theme-swatches {
+  display: flex;
+  gap: 4px;
+}
+
+.theme-swatches i {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+}
+
+.section-subtitle {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-dark);
+}
+
+.bio-desc {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.bio-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-outline-gold {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(182, 133, 46, 0.36);
+  background: #FAF5EB;
+  color: var(--ink-dark);
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn-outline-gold.is-active-method {
+  border-color: var(--teal);
+  background: #EAF6F3;
+  color: var(--teal);
+}
+
+.btn-ghost-muted {
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line-soft);
+  background: #FCFBF8;
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.form-label {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  margin-bottom: -5px;
+}
+
+.form-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.btn-gold {
+  margin-top: 4px;
+  padding: 12px;
+  border: none;
+  border-radius: 13px;
+  background: linear-gradient(135deg, var(--card-grad-1), var(--card-grad-3));
+  color: var(--gold-light);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+/* --- FAB & MODAL --- */
+.fab-gold {
+  position: fixed;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  right: calc(50% - 240px);
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 1px solid rgba(246, 226, 179, 0.45);
+  background: linear-gradient(135deg, var(--card-grad-1), var(--card-grad-3));
+  color: var(--gold-light);
+  font-size: 26px;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(30, 26, 22, 0.22);
+  z-index: 50;
+}
+
+@media (max-width: 520px) {
+  .fab-gold {
+    right: 18px;
   }
-  if (dateEl) {
-    dateEl.textContent = now.toLocaleDateString('id-ID', {
-      weekday: 'long',
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric'
-    });
-  }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-  updateCornerHeaderClock();
-  setInterval(updateCornerHeaderClock, 60000);
-  initTheme();
-  initMonthFilter();
-  initPinKeypad();
-  initBiometrics();
-  initEventListeners();
-  fetchData(true);
-});
-
-function applyTheme(themeName) {
-  const valid = ['aurora', 'emerald', 'berry'];
-  const chosen = valid.includes(themeName) ? themeName : 'aurora';
-  state.theme = chosen;
-  document.body.dataset.theme = chosen;
-  localStorage.setItem(THEME_KEY, chosen);
-
-  document.querySelectorAll('#theme-selector .theme-chip').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.theme === chosen);
-  });
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(24, 20, 17, 0.48);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  z-index: 200;
 }
 
-function initTheme() {
-  const savedTheme = localStorage.getItem(THEME_KEY) || 'aurora';
-  applyTheme(savedTheme);
+.modal-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--surface);
+  border-top: 2px solid var(--gold-main);
+  border-radius: 24px 24px 0 0;
+  padding: 20px 18px calc(26px + env(safe-area-inset-bottom));
 }
 
-function initMonthFilter() {
-  const now = new Date();
-  const yyyy = now.getFullYear();
-  const mm = String(now.getMonth() + 1).padStart(2, '0');
-  document.getElementById('filter-bulan').value = `${yyyy}-${mm}`;
-  document.getElementById('trx-tanggal').value = `${yyyy}-${mm}-${String(now.getDate()).padStart(2, '0')}`;
+.modal-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
 }
 
-function initPinKeypad() {
-  const savedPin = normalizePin(localStorage.getItem('aurum_pin'));
-  if (/^\d{6}$/.test(savedPin)) {
-    state.pengaturan.PIN = savedPin;
-  }
-
-  document.querySelectorAll('.keypad button[data-key]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      if (state.enteredPin.length < 6) {
-        state.enteredPin += btn.dataset.key;
-        updatePinDots();
-        if (state.enteredPin.length === 6) verifyPin();
-      }
-    });
-  });
-
-  document.getElementById('pin-clear').addEventListener('click', () => {
-    state.enteredPin = '';
-    updatePinDots();
-  });
-
-  document.getElementById('pin-del').addEventListener('click', () => {
-    state.enteredPin = state.enteredPin.slice(0, -1);
-    updatePinDots();
-  });
+.close-btn {
+  background: #F2ECE2;
+  border: 1px solid var(--line-soft);
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--ink-muted);
+  font-size: 14px;
+  cursor: pointer;
 }
 
-function updatePinDots() {
-  const dots = document.querySelectorAll('#pin-dots span');
-  dots.forEach((dot, idx) => {
-    dot.classList.toggle('filled', idx < state.enteredPin.length);
-  });
+.type-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  background: #ECE6DC;
+  padding: 4px;
+  border-radius: 12px;
 }
 
-function unlockApp() {
-  updateCornerHeaderClock();
-  document.getElementById('pin-screen').classList.add('hidden');
-  document.getElementById('app-container').classList.remove('hidden');
-  state.enteredPin = '';
-  updatePinDots();
+.type-btn {
+  padding: 8px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-weight: 600;
+  cursor: pointer;
 }
 
-function getEffectivePin() {
-  const sheetPin = normalizePin(state.pengaturan && state.pengaturan.PIN);
-  const localPin = normalizePin(localStorage.getItem('aurum_pin'));
-  if (Date.now() < state.pendingPinLockUntil && /^\d{6}$/.test(localPin)) {
-    return localPin;
-  }
-  if (/^\d{6}$/.test(sheetPin)) {
-    return sheetPin;
-  }
-  if (/^\d{6}$/.test(localPin)) {
-    return localPin;
-  }
-  return '123456';
+.type-btn.active[data-type="pengeluaran"] {
+  background: var(--surface);
+  color: var(--terracotta);
+  font-weight: 700;
 }
 
-function verifyPin() {
-  const activePin = getEffectivePin();
-  const inputPin = normalizePin(state.enteredPin);
-
-  if (inputPin === activePin) {
-    localStorage.setItem('aurum_pin', activePin);
-    state.pengaturan.PIN = activePin;
-    unlockApp();
-    return;
-  }
-
-  if (!state.isSyncing) {
-    document.getElementById('pin-status').textContent = 'Memeriksa PIN ke server...';
-    fetchViaJsonp('action=get')
-      .then((json) => {
-        if (json && json.status === 'success' && json.data) {
-          applyFetchedPayload(json, true);
-          const refreshedPin = getEffectivePin();
-          if (inputPin === refreshedPin) {
-            localStorage.setItem('aurum_pin', refreshedPin);
-            unlockApp();
-            return;
-          }
-        }
-        rejectPinAttempt();
-      })
-      .catch(() => rejectPinAttempt());
-  } else {
-    rejectPinAttempt();
-  }
+.type-btn.active[data-type="pemasukan"] {
+  background: var(--surface);
+  color: var(--teal);
+  font-weight: 700;
 }
 
-function rejectPinAttempt() {
-  const dotsBox = document.getElementById('pin-dots');
-  dotsBox.classList.add('shake');
-  document.getElementById('pin-status').textContent = 'PIN Salah, Coba Lagi';
-  setTimeout(() => {
-    dotsBox.classList.remove('shake');
-    state.enteredPin = '';
-    updatePinDots();
-  }, 400);
+.input-nominal {
+  font-size: 19px;
+  font-weight: 700;
 }
 
-function bufToB64(buffer) {
-  return btoa(String.fromCharCode(...new Uint8Array(buffer)));
+.empty-state {
+  text-align: center;
+  padding: 28px 14px;
+  color: var(--ink-muted);
+  font-size: 12.5px;
 }
 
-function b64ToBuf(b64) {
-  return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-}
-
-function getBiometricCredId(method) {
-  if (method === 'fingerprint') {
-    return localStorage.getItem(FINGERPRINT_CRED_KEY) || localStorage.getItem(LEGACY_BIO_CRED_KEY);
-  }
-  if (method === 'faceid') {
-    return localStorage.getItem(FACEID_CRED_KEY);
-  }
-  return null;
-}
-
-function syncBiometricUI() {
-  const fpCred = getBiometricCredId('fingerprint');
-  const faceCred = getBiometricCredId('faceid');
-  const supported = Boolean(window.PublicKeyCredential);
-
-  const loginFpBtn = document.getElementById('btn-login-fingerprint');
-  const loginFaceBtn = document.getElementById('btn-login-faceid');
-  const enableFpBtn = document.getElementById('btn-enable-fingerprint');
-  const enableFaceBtn = document.getElementById('btn-enable-faceid');
-
-  if (loginFpBtn) {
-    loginFpBtn.innerHTML = '<span>Buka dengan Sidik Jari</span>';
-    loginFpBtn.classList.toggle('hidden', !(supported && fpCred));
-  }
-  if (loginFaceBtn) {
-    loginFaceBtn.innerHTML = '<span>Buka dengan Face ID</span>';
-    loginFaceBtn.classList.toggle('hidden', !(supported && faceCred));
-  }
-  if (enableFpBtn) {
-    enableFpBtn.textContent = fpCred ? 'Sidik Jari Aktif (Perbarui)' : 'Aktifkan Sidik Jari';
-    enableFpBtn.classList.toggle('is-active-method', Boolean(fpCred));
-  }
-  if (enableFaceBtn) {
-    enableFaceBtn.textContent = faceCred ? 'Face ID Aktif (Perbarui)' : 'Aktifkan Face ID';
-    enableFaceBtn.classList.toggle('is-active-method', Boolean(faceCred));
-  }
-}
-
-async function enrollBiometric(method) {
-  const isFace = method === 'faceid';
-  const label = isFace ? 'Face ID' : 'Sidik Jari';
-  const storageKey = isFace ? FACEID_CRED_KEY : FINGERPRINT_CRED_KEY;
-
-  if (!window.PublicKeyCredential) {
-    showToast(`Perangkat atau browser tidak mendukung ${label} web`);
-    return;
-  }
-
-  try {
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const userId = crypto.getRandomValues(new Uint8Array(16));
-    const credential = await navigator.credentials.create({
-      publicKey: {
-        challenge,
-        rp: { name: 'Aurum Ledger' },
-        user: {
-          id: userId,
-          name: `aurum-${method}@local`,
-          displayName: `${USER_DISPLAY_NAME} (${label})`
-        },
-        pubKeyCredParams: [
-          { alg: -7, type: 'public-key' },
-          { alg: -257, type: 'public-key' }
-        ],
-        authenticatorSelection: {
-          authenticatorAttachment: 'platform',
-          userVerification: 'required'
-        },
-        timeout: 60000
-      }
-    });
-
-    if (credential) {
-      localStorage.setItem(storageKey, bufToB64(credential.rawId));
-      syncBiometricUI();
-      showToast(`${label} aktif untuk buka aplikasi`);
-    }
-  } catch (err) {
-    showToast(`Aktivasi ${label} dibatalkan atau gagal`);
-  }
-}
-
-async function loginWithBiometric(method) {
-  const isFace = method === 'faceid';
-  const label = isFace ? 'Face ID' : 'Sidik Jari';
-  const credId = getBiometricCredId(method);
-
-  if (!credId || !window.PublicKeyCredential) {
-    showToast(`${label} belum diaktifkan di perangkat ini`);
-    return;
-  }
-
-  try {
-    const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const assertion = await navigator.credentials.get({
-      publicKey: {
-        challenge,
-        allowCredentials: [{ id: b64ToBuf(credId), type: 'public-key' }],
-        userVerification: 'required',
-        timeout: 60000
-      }
-    });
-
-    if (assertion) {
-      unlockApp();
-      showToast(`Terbuka dengan ${label}`);
-    }
-  } catch (err) {
-    showToast(`Verifikasi ${label} gagal`);
-  }
-}
-
-function initBiometrics() {
-  const loginFpBtn = document.getElementById('btn-login-fingerprint');
-  const loginFaceBtn = document.getElementById('btn-login-faceid');
-  const enableFpBtn = document.getElementById('btn-enable-fingerprint');
-  const enableFaceBtn = document.getElementById('btn-enable-faceid');
-  const disableBtn = document.getElementById('btn-disable-biometric');
-
-  if (loginFpBtn) loginFpBtn.addEventListener('click', () => loginWithBiometric('fingerprint'));
-  if (loginFaceBtn) loginFaceBtn.addEventListener('click', () => loginWithBiometric('faceid'));
-  if (enableFpBtn) enableFpBtn.addEventListener('click', () => enrollBiometric('fingerprint'));
-  if (enableFaceBtn) enableFaceBtn.addEventListener('click', () => enrollBiometric('faceid'));
-
-  if (disableBtn) {
-    disableBtn.addEventListener('click', () => {
-      localStorage.removeItem(FINGERPRINT_CRED_KEY);
-      localStorage.removeItem(FACEID_CRED_KEY);
-      localStorage.removeItem(LEGACY_BIO_CRED_KEY);
-      syncBiometricUI();
-      showToast('Semua metode biometrik dinonaktifkan');
-    });
-  }
-
-  syncBiometricUI();
-}
-
-function applyFetchedPayload(json, silentToast = false) {
-  if (json && json.status === 'success' && json.data) {
-    state.transaksi = json.data.transaksi || [];
-    if (json.data.pengaturan) {
-      const merged = { ...state.pengaturan, ...json.data.pengaturan };
-      const localPin = normalizePin(localStorage.getItem('aurum_pin'));
-      const serverPin = normalizePin(json.data.pengaturan.PIN);
-
-      if (Date.now() < state.pendingPinLockUntil && /^\d{6}$/.test(localPin)) {
-        merged.PIN = localPin;
-      } else if (/^\d{6}$/.test(serverPin)) {
-        merged.PIN = serverPin;
-        localStorage.setItem('aurum_pin', serverPin);
-      } else if (/^\d{6}$/.test(localPin)) {
-        merged.PIN = localPin;
-      } else {
-        merged.PIN = '123456';
-      }
-      state.pengaturan = merged;
-    }
-    renderAll();
-    if (!silentToast) showToast('Data tersinkron');
-  } else if (!silentToast) {
-    showToast('Server error: ' + ((json && json.message) || 'Gagal memuat'));
-  }
-}
-
-function fetchViaJsonp(queryParams = '') {
-  return new Promise((resolve, reject) => {
-    const cbName = 'aurumCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-    const script = document.createElement('script');
-    const timer = setTimeout(() => {
-      cleanup();
-      reject(new Error('Timeout JSONP'));
-    }, 15000);
-
-    function cleanup() {
-      clearTimeout(timer);
-      delete window[cbName];
-      if (script.parentNode) script.parentNode.removeChild(script);
-    }
-
-    window[cbName] = (data) => {
-      cleanup();
-      resolve(data);
-    };
-
-    script.onerror = () => {
-      cleanup();
-      reject(new Error('Script JSONP gagal dimuat'));
-    };
-
-    const sep = queryParams ? `&${queryParams}` : '';
-    script.src = `${API_URL}?callback=${encodeURIComponent(cbName)}${sep}&t=${Date.now()}`;
-    document.body.appendChild(script);
-  });
-}
-
-async function fetchData(silentToast = false) {
-  if (state.isSyncing) return;
-  state.isSyncing = true;
-  if (!silentToast) showToast('Menyinkronkan...');
-  try {
-    const jsonpData = await fetchViaJsonp('action=get');
-    applyFetchedPayload(jsonpData, silentToast);
-  } catch (err) {
-    console.error('Fetch error:', err);
-    if (!silentToast) showToast('Gagal sinkron: ' + err.message);
-  } finally {
-    state.isSyncing = false;
-  }
-}
-
-function buildPayloadQuery(payload) {
-  const parts = [`action=${encodeURIComponent(payload.action)}`];
-  if (payload.id) parts.push(`id=${encodeURIComponent(payload.id)}`);
-  if (payload.tipe) parts.push(`tipe=${encodeURIComponent(payload.tipe)}`);
-  if (payload.tanggal) parts.push(`tanggal=${encodeURIComponent(payload.tanggal)}`);
-  if (payload.dompet) parts.push(`dompet=${encodeURIComponent(payload.dompet)}`);
-  if (payload.kategori) parts.push(`kategori=${encodeURIComponent(payload.kategori)}`);
-  if (payload.nominal !== undefined) parts.push(`nominal=${encodeURIComponent(payload.nominal)}`);
-  if (payload.catatan !== undefined) parts.push(`catatan=${encodeURIComponent(payload.catatan)}`);
-  parts.push(`payload=${encodeURIComponent(JSON.stringify(payload))}`);
-  return parts.join('&');
-}
-
-function syncMutationBackground(payload, onErrorRollback = null, resyncDelay = 500) {
-  const query = buildPayloadQuery(payload);
-  fetchViaJsonp(query)
-    .then((resJson) => {
-      if (resJson && resJson.status === 'error') {
-        if (onErrorRollback) onErrorRollback();
-        showToast('Gagal simpan ke Sheet: ' + (resJson.message || 'Error'));
-        return;
-      }
-      setTimeout(() => fetchData(true), resyncDelay);
-    })
-    .catch((err) => {
-      console.error('Background sync error:', err);
-      if (onErrorRollback) onErrorRollback();
-      showToast('Sinkron Sheet tertunda: ' + err.message);
-    });
-}
-
-function renderAll() {
-  updateCornerHeaderClock();
-  renderBalances();
-  renderCategoryFilterOptions();
-  renderTransactions();
-  renderReport();
-  renderSettings();
-}
-
-function renderBudgetAlertAndPace(selectedMonth, bulanKeluar, batas) {
-  const alertEl = document.getElementById('budget-alert-banner');
-  const paceEl = document.getElementById('daily-safe-pace');
-  const rawPct = batas > 0 ? Math.round((bulanKeluar / batas) * 100) : 0;
-
-  const [y, m] = selectedMonth.split('-').map(Number);
-  const daysInMonth = new Date(y, m, 0).getDate();
-  const now = new Date();
-  const curYM = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-
-  let remainingDays = daysInMonth;
-  if (selectedMonth === curYM) {
-    remainingDays = Math.max(1, daysInMonth - now.getDate() + 1);
-  } else if (selectedMonth < curYM) {
-    remainingDays = 1;
-  }
-
-  const sisaAnggaran = batas - bulanKeluar;
-  if (paceEl) {
-    if (sisaAnggaran > 0) {
-      const amanPerHari = Math.floor(sisaAnggaran / remainingDays);
-      paceEl.textContent = `Sisa ${formatRupiah(sisaAnggaran)} (${remainingDays} hari tersisa) • Aman ${formatRupiah(amanPerHari)}/hari`;
-    } else {
-      paceEl.textContent = `Anggaran bulan ini sudah terlampaui ${formatRupiah(Math.abs(sisaAnggaran))}`;
-    }
-  }
-
-  if (!alertEl) return;
-
-  if (rawPct >= 100) {
-    alertEl.className = 'budget-alert-banner danger';
-    alertEl.textContent = `Peringatan: Pengeluaran bulan ini sudah mencapai ${rawPct}% dari batas bulanan!`;
-    const toastKey = `100-${selectedMonth}-${bulanKeluar}`;
-    if (lastAlertToastKey !== toastKey) {
-      lastAlertToastKey = toastKey;
-      showToast('Batas pengeluaran bulanan terlampaui!');
-    }
-  } else if (rawPct >= 80) {
-    alertEl.className = 'budget-alert-banner warn';
-    alertEl.textContent = `Perhatian: Pengeluaran sudah terpakai ${rawPct}% dari batas bulanan.`;
-    const toastKey = `80-${selectedMonth}-${bulanKeluar}`;
-    if (lastAlertToastKey !== toastKey) {
-      lastAlertToastKey = toastKey;
-      showToast(`Pengeluaran sudah ${rawPct}% dari batas`);
-    }
-  } else {
-    alertEl.className = 'budget-alert-banner hidden';
-    alertEl.textContent = '';
-  }
-}
-
-function renderBalances() {
-  const selectedMonth = document.getElementById('filter-bulan').value;
-  let totalMasuk = 0;
-  let totalKeluar = 0;
-  let bulanMasuk = 0;
-  let bulanKeluar = 0;
-  const dompetSaldo = { Tunai: 0, Bank: 0, 'E-Wallet': 0 };
-
-  state.transaksi.forEach((t) => {
-    const nom = Number(t.nominal) || 0;
-    if (t.tipe === 'pemasukan') {
-      totalMasuk += nom;
-      if (dompetSaldo[t.dompet] !== undefined) dompetSaldo[t.dompet] += nom;
-      if (t.tanggal.startsWith(selectedMonth)) bulanMasuk += nom;
-    } else {
-      totalKeluar += nom;
-      if (dompetSaldo[t.dompet] !== undefined) dompetSaldo[t.dompet] -= nom;
-      if (t.tanggal.startsWith(selectedMonth)) bulanKeluar += nom;
-    }
-  });
-
-  const saldoBersih = totalMasuk - totalKeluar;
-  setMoneyText('total-saldo', saldoBersih);
-  setMoneyText('saldo-tunai', dompetSaldo.Tunai);
-  setMoneyText('saldo-bank', dompetSaldo.Bank);
-  setMoneyText('saldo-ewallet', dompetSaldo['E-Wallet']);
-  setMoneyText('month-income', bulanMasuk);
-  setMoneyText('month-expense', bulanKeluar);
-
-  const batas = Number(state.pengaturan.Batas_Pengeluaran) || 3000000;
-  const pctBudget = Math.min(Math.round((bulanKeluar / batas) * 100), 100);
-  const barEl = document.getElementById('budget-bar');
-  barEl.style.width = pctBudget + '%';
-  barEl.className = 'progress-fill' + (pctBudget >= 90 ? ' danger' : pctBudget >= 70 ? ' warning' : '');
-  document.getElementById('budget-percent').textContent = Math.round((bulanKeluar / batas) * 100) + '%';
-  document.getElementById('budget-used').textContent = 'Terpakai: ' + formatRupiah(bulanKeluar);
-  document.getElementById('budget-limit').textContent = 'Batas: ' + formatRupiah(batas);
-
-  renderBudgetAlertAndPace(selectedMonth, bulanKeluar, batas);
-
-  const target = Number(state.pengaturan.Target_Tabungan) || 5000000;
-  const pctSaving = Math.max(0, Math.min(Math.round((saldoBersih / target) * 100), 100));
-  document.getElementById('saving-bar').style.width = pctSaving + '%';
-  document.getElementById('saving-percent').textContent = pctSaving + '%';
-  document.getElementById('saving-current').textContent = 'Saldo: ' + formatRupiah(saldoBersih);
-  document.getElementById('saving-goal').textContent = 'Target: ' + formatRupiah(target);
-}
-
-function renderCategoryFilterOptions() {
-  const selectKat = document.getElementById('filter-kategori');
-  if (!selectKat) return;
-  const prevVal = selectKat.value || 'semua';
-  const allCats = Array.from(new Set([
-    ...KATEGORI_MAP.pengeluaran,
-    ...KATEGORI_MAP.pemasukan,
-    ...state.transaksi.map((t) => t.kategori).filter(Boolean)
-  ]));
-  selectKat.innerHTML = `<option value="semua">Semua Kategori</option>` +
-    allCats.map((k) => `<option value="${k}">${k}</option>`).join('');
-  selectKat.value = allCats.includes(prevVal) ? prevVal : 'semua';
-}
-
-function setMoneyText(id, amount) {
-  const el = document.getElementById(id);
-  const formatted = formatRupiah(amount);
-  el.dataset.raw = formatted;
-  el.textContent = state.isPrivacyHidden ? 'Rp ••••••' : formatted;
-}
-
-function closeActiveSwipe(exceptCard = null) {
-  if (activeSwipedCard && activeSwipedCard !== exceptCard) {
-    activeSwipedCard.style.transform = 'translateX(0px)';
-    activeSwipedCard.dataset.offset = '0';
-    activeSwipedCard = null;
-  }
-}
-
-function attachSmoothSwipe(cardEl, revealWidth = 128) {
-  let startX = 0;
-  let startY = 0;
-  let baseOffset = 0;
-  let currentOffset = 0;
-  let isDragging = false;
-  let directionLocked = null;
-
-  const setPos = (val) => {
-    currentOffset = val;
-    cardEl.style.transform = `translateX(${val}px)`;
-    cardEl.dataset.offset = String(val);
-  };
-
-  cardEl.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('button')) return;
-    closeActiveSwipe(cardEl);
-    startX = e.clientX;
-    startY = e.clientY;
-    baseOffset = Number(cardEl.dataset.offset) || 0;
-    currentOffset = baseOffset;
-    isDragging = true;
-    directionLocked = null;
-    cardEl.classList.add('dragging');
-    cardEl.setPointerCapture(e.pointerId);
-  });
-
-  cardEl.addEventListener('pointermove', (e) => {
-    if (!isDragging) return;
-    const dx = e.clientX - startX;
-    const dy = e.clientY - startY;
-
-    if (!directionLocked) {
-      if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return;
-      directionLocked = Math.abs(dx) > Math.abs(dy) ? 'horizontal' : 'vertical';
-    }
-
-    if (directionLocked === 'vertical') return;
-
-    const rawNext = baseOffset + dx;
-    let clamped = Math.min(0, Math.max(-revealWidth - 28, rawNext));
-    if (clamped < -revealWidth) {
-      const extra = -revealWidth - clamped;
-      clamped = -revealWidth - extra * 0.35;
-    }
-    setPos(clamped);
-  });
-
-  const finishSwipe = (e) => {
-    if (!isDragging) return;
-    isDragging = false;
-    cardEl.classList.remove('dragging');
-    if (cardEl.hasPointerCapture && cardEl.hasPointerCapture(e.pointerId)) {
-      cardEl.releasePointerCapture(e.pointerId);
-    }
-
-    if (directionLocked !== 'horizontal') {
-      setPos(baseOffset);
-      return;
-    }
-
-    if (currentOffset <= -revealWidth * 0.38) {
-      setPos(-revealWidth);
-      activeSwipedCard = cardEl;
-    } else {
-      setPos(0);
-      if (activeSwipedCard === cardEl) activeSwipedCard = null;
-    }
-  };
-
-  cardEl.addEventListener('pointerup', finishSwipe);
-  cardEl.addEventListener('pointercancel', finishSwipe);
-}
-
-window.toggleHistoryStack = () => {
-  isHistoryStackExpanded = !isHistoryStackExpanded;
-  closeActiveSwipe();
-  renderTransactions();
-};
-
-function renderTransactions() {
-  const container = document.getElementById('transaction-list');
-  const filterBulan = document.getElementById('filter-bulan').value;
-  const filterTipe = document.getElementById('filter-tipe').value;
-  const filterDompet = (document.getElementById('filter-dompet') && document.getElementById('filter-dompet').value) || 'semua';
-  const filterKategori = (document.getElementById('filter-kategori') && document.getElementById('filter-kategori').value) || 'semua';
-  const searchQuery = ((document.getElementById('search-transaksi') && document.getElementById('search-transaksi').value) || '').trim().toLowerCase();
-  activeSwipedCard = null;
-
-  const filtered = state.transaksi
-    .filter((t) => t.tanggal.startsWith(filterBulan))
-    .filter((t) => filterTipe === 'semua' || t.tipe === filterTipe)
-    .filter((t) => filterDompet === 'semua' || t.dompet === filterDompet)
-    .filter((t) => filterKategori === 'semua' || t.kategori === filterKategori)
-    .filter((t) => {
-      if (!searchQuery) return true;
-      const hay = `${t.kategori || ''} ${t.catatan || ''} ${t.dompet || ''} ${t.nominal || ''}`.toLowerCase();
-      return hay.includes(searchQuery);
-    })
-    .sort((a, b) => b.tanggal.localeCompare(a.tanggal));
-
-  let toolbar = document.getElementById('trx-toolbar');
-  if (!toolbar) {
-    toolbar = document.createElement('div');
-    toolbar.id = 'trx-toolbar';
-    toolbar.className = 'trx-toolbar';
-    toolbar.innerHTML = `
-      <span class="trx-hint-text">Geser kiri pada item untuk Edit / Hapus</span>
-      <button type="button" id="btn-toggle-history-stack" class="stack-toggle-btn" onclick="window.toggleHistoryStack()">Tumpuk</button>
-    `;
-    container.parentNode.insertBefore(toolbar, container);
-  }
-
-  const toggleBtn = document.getElementById('btn-toggle-history-stack');
-  if (toggleBtn) {
-    toggleBtn.textContent = isHistoryStackExpanded ? 'Tumpuk' : 'Mekarkan';
-    toggleBtn.classList.toggle('hidden', filtered.length <= 1);
-  }
-
-  if (filtered.length === 0) {
-    container.className = 'transaction-list';
-    container.innerHTML = `<div class="empty-state">Tidak ada catatan transaksi yang cocok.</div>`;
-    return;
-  }
-
-  container.className = `transaction-list ios-notif-stack ${isHistoryStackExpanded ? 'expanded' : 'collapsed'}`;
-
-  container.innerHTML = filtered.map((t) => {
-    const isInc = t.tipe === 'pemasukan';
-    return `
-      <div class="swipe-item" data-id="${t.id}">
-        <div class="swipe-actions-tray">
-          <button type="button" class="swipe-action-btn edit" onclick="openEditModal('${t.id}')">Edit</button>
-          <button type="button" class="swipe-action-btn delete" onclick="deleteTransaksi('${t.id}', '${t.tipe}')">Hapus</button>
-        </div>
-        <div class="trx-card ${isInc ? 'income-card' : 'expense-card'}">
-          <div class="trx-left">
-            <div class="trx-badge">${isInc ? '↗' : '↙'}</div>
-            <div class="trx-info">
-              <h4>${t.kategori}</h4>
-              <div class="trx-meta">${t.tanggal} • ${t.dompet}${t.catatan ? ' • ' + t.catatan : ''}</div>
-            </div>
-          </div>
-          <div class="trx-right">
-            <div class="trx-amount ${isInc ? 'text-emerald' : 'text-danger'}">
-              ${isInc ? '+' : '-'}${formatRupiah(t.nominal)}
-            </div>
-            <span class="trx-swipe-cue">← geser</span>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  container.querySelectorAll('.trx-card').forEach((card) => {
-    attachSmoothSwipe(card, 126);
-    card.addEventListener('click', () => {
-      if (!isHistoryStackExpanded && filtered.length > 1 && (Number(card.dataset.offset) || 0) === 0) {
-        window.toggleHistoryStack();
-      }
-    });
-  });
-
-  if (!isHistoryStackExpanded && filtered.length > 1) {
-    const cap = document.createElement('div');
-    cap.className = 'ios-stack-caption';
-    cap.textContent = `${filtered.length - 1} riwayat lainnya menumpuk • ketuk untuk mekar`;
-    cap.onclick = window.toggleHistoryStack;
-    container.appendChild(cap);
-  }
-}
-
-window.toggleExpenseStack = () => {
-  isReportStackExpanded = !isReportStackExpanded;
-  renderReport();
-};
-
-function renderReport() {
-  const selectedMonth = document.getElementById('filter-bulan').value;
-  document.getElementById('report-month-label').textContent = selectedMonth;
-
-  const [y, m] = selectedMonth.split('-').map(Number);
-  const prevDate = new Date(y, m - 2, 1);
-  const prevMonth = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`;
-
-  let masuk = 0;
-  let keluar = 0;
-  let keluarLalu = 0;
-  const perKategori = {};
-  const countKategori = {};
-
-  state.transaksi.forEach((t) => {
-    const nom = Number(t.nominal) || 0;
-    if (t.tanggal.startsWith(selectedMonth)) {
-      if (t.tipe === 'pemasukan') masuk += nom;
-      else {
-        keluar += nom;
-        perKategori[t.kategori] = (perKategori[t.kategori] || 0) + nom;
-        countKategori[t.kategori] = (countKategori[t.kategori] || 0) + 1;
-      }
-    } else if (t.tanggal.startsWith(prevMonth) && t.tipe === 'pengeluaran') {
-      keluarLalu += nom;
-    }
-  });
-
-  document.getElementById('rep-in').textContent = formatRupiah(masuk);
-  document.getElementById('rep-out').textContent = formatRupiah(keluar);
-  document.getElementById('rep-net').textContent = formatRupiah(masuk - keluar);
-
-  const compEl = document.getElementById('rep-compare');
-  if (keluarLalu === 0) {
-    compEl.textContent = 'Data baru';
-  } else {
-    const diffPct = Math.round(((keluar - keluarLalu) / keluarLalu) * 100);
-    compEl.textContent = diffPct <= 0 ? `${Math.abs(diffPct)}% lebih hemat` : `+${diffPct}% lebih boros`;
-    compEl.className = diffPct <= 0 ? 'text-emerald' : 'text-danger';
-  }
-
-  const breakdownEl = document.getElementById('category-breakdown');
-  const sortedCat = Object.entries(perKategori).sort((a, b) => b[1] - a[1]);
-  const panel = breakdownEl.closest('.glass-panel');
-  const titleEl = panel ? panel.querySelector('.section-subtitle') : null;
-
-  if (panel && titleEl && !panel.querySelector('.breakdown-header-row')) {
-    const headerRow = document.createElement('div');
-    headerRow.className = 'breakdown-header-row';
-    const toggleBtn = document.createElement('button');
-    toggleBtn.type = 'button';
-    toggleBtn.id = 'btn-toggle-stack';
-    toggleBtn.className = 'stack-toggle-btn';
-    toggleBtn.textContent = 'Mekarkan';
-    toggleBtn.addEventListener('click', window.toggleExpenseStack);
-    headerRow.appendChild(titleEl);
-    headerRow.appendChild(toggleBtn);
-    panel.insertBefore(headerRow, breakdownEl);
-  }
-
-  const toggleBtn = document.getElementById('btn-toggle-stack');
-  if (toggleBtn) {
-    toggleBtn.textContent = isReportStackExpanded ? 'Tumpuk' : 'Mekarkan';
-    toggleBtn.classList.toggle('hidden', sortedCat.length <= 1);
-  }
-
-  if (sortedCat.length === 0) {
-    breakdownEl.className = 'breakdown-list';
-    breakdownEl.innerHTML = `<div class="empty-state">Tidak ada pengeluaran bulan ini.</div>`;
-    return;
-  }
-
-  const notifThemes = [
-    { color: '#C2593F', icon: '🍽' },
-    { color: '#C48B28', icon: '⚡' },
-    { color: '#1D7A6E', icon: '🛍' },
-    { color: '#3B648C', icon: '🚗' },
-    { color: '#7A4E7D', icon: '✦' },
-    { color: '#D4882A', icon: '💊' }
-  ];
-
-  breakdownEl.className = `breakdown-list ios-notif-stack ${isReportStackExpanded ? 'expanded' : 'collapsed'}`;
-
-  const cardsHtml = sortedCat.map(([kat, val], idx) => {
-    const pct = Math.round((val / keluar) * 100);
-    const jmlTrx = countKategori[kat] || 1;
-    const theme = notifThemes[idx % notifThemes.length];
-    return `
-      <div class="ios-notif-card" style="--notif-color: ${theme.color}" onclick="window.toggleExpenseStack()">
-        <div class="ios-notif-row">
-          <div class="ios-app-badge">
-            ${theme.icon}
-            <span class="ios-sub-pill">${jmlTrx}</span>
-          </div>
-          <div class="ios-notif-body">
-            <div class="ios-notif-head">
-              <div class="ios-notif-title">${kat}</div>
-              <div class="ios-notif-time">${pct}%</div>
-            </div>
-            <div class="ios-notif-desc">
-              <span>${jmlTrx} transaksi tercatat</span>
-              <span class="ios-notif-nominal">${formatRupiah(val)}</span>
-            </div>
-            <div class="ios-notif-progress">
-              <span style="width: ${pct}%"></span>
-            </div>
-          </div>
-        </div>
-      </div>
-    `;
-  }).join('');
-
-  const remaining = Math.max(0, sortedCat.length - 1);
-  const captionHtml = !isReportStackExpanded && remaining > 0
-    ? `<div class="ios-stack-caption">${remaining} notifikasi kategori lainnya • ketuk atau geser untuk mekar</div>`
-    : '';
-
-  breakdownEl.innerHTML = cardsHtml + captionHtml;
-
-  breakdownEl.querySelectorAll('.ios-notif-card').forEach((card) => {
-    let sx = 0;
-    let sy = 0;
-    card.addEventListener('pointerdown', (e) => {
-      sx = e.clientX;
-      sy = e.clientY;
-    }, { passive: true });
-    card.addEventListener('pointerup', (e) => {
-      const dx = e.clientX - sx;
-      const dy = e.clientY - sy;
-      if (Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) {
-        window.toggleExpenseStack();
-      }
-    }, { passive: true });
-  });
-}
-
-function renderSettings() {
-  document.getElementById('set-batas').value = Number(state.pengaturan.Batas_Pengeluaran).toLocaleString('id-ID');
-  document.getElementById('set-target').value = Number(state.pengaturan.Target_Tabungan).toLocaleString('id-ID');
-  document.getElementById('set-pin').value = getEffectivePin();
-}
-
-function initEventListeners() {
-  document.addEventListener('pointerdown', (e) => {
-    if (activeSwipedCard && !e.target.closest('.swipe-item')) {
-      closeActiveSwipe();
-    }
-  });
-
-  document.querySelectorAll('#theme-selector .theme-chip').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyTheme(btn.dataset.theme);
-      showToast(`Tema ${btn.textContent.trim()} aktif`);
-    });
-  });
-
-  document.querySelectorAll('.money-input').forEach((input) => {
-    input.addEventListener('input', (e) => {
-      const raw = parseRupiah(e.target.value);
-      e.target.value = raw ? raw.toLocaleString('id-ID') : '';
-    });
-  });
-
-  document.querySelectorAll('.nav-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      closeActiveSwipe();
-      document.querySelectorAll('.nav-btn').forEach((b) => b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach((c) => c.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById(btn.dataset.tab).classList.add('active');
-    });
-  });
-
-  document.getElementById('filter-bulan').addEventListener('change', renderAll);
-  document.getElementById('filter-tipe').addEventListener('change', renderTransactions);
-  const dompetFilterEl = document.getElementById('filter-dompet');
-  const kategoriFilterEl = document.getElementById('filter-kategori');
-  const searchInputEl = document.getElementById('search-transaksi');
-  if (dompetFilterEl) dompetFilterEl.addEventListener('change', renderTransactions);
-  if (kategoriFilterEl) kategoriFilterEl.addEventListener('change', renderTransactions);
-  if (searchInputEl) searchInputEl.addEventListener('input', renderTransactions);
-
-  document.getElementById('btn-toggle-privacy').addEventListener('click', () => {
-    state.isPrivacyHidden = !state.isPrivacyHidden;
-    renderBalances();
-  });
-
-  document.getElementById('btn-sync').addEventListener('click', () => fetchData(false));
-  document.getElementById('btn-lock').addEventListener('click', () => {
-    closeActiveSwipe();
-    syncBiometricUI();
-    document.getElementById('app-container').classList.add('hidden');
-    document.getElementById('pin-screen').classList.remove('hidden');
-    document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau pilih metode biometrik';
-  });
-
-  document.getElementById('fab-add').addEventListener('click', () => {
-    closeActiveSwipe();
-    document.getElementById('trx-id').value = '';
-    document.getElementById('modal-title').textContent = 'Catat Transaksi Baru';
-    document.getElementById('trx-nominal').value = '';
-    document.getElementById('trx-catatan').value = '';
-    setTransactionType('pengeluaran');
-    document.getElementById('modal-transaksi').classList.remove('hidden');
-    setTimeout(() => document.getElementById('trx-nominal').focus(), 50);
-  });
-
-  document.getElementById('btn-close-modal').addEventListener('click', () => {
-    document.getElementById('modal-transaksi').classList.add('hidden');
-  });
-
-  document.querySelectorAll('.type-btn').forEach((btn) => {
-    btn.addEventListener('click', () => setTransactionType(btn.dataset.type));
-  });
-
-  document.getElementById('transaksi-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const nominal = parseRupiah(document.getElementById('trx-nominal').value);
-    if (!nominal) {
-      showToast('Masukkan nominal terlebih dahulu');
-      return;
-    }
-
-    const existingId = document.getElementById('trx-id').value;
-    const isEdit = Boolean(existingId);
-    const tempId = existingId || ('TRX-' + Date.now());
-    const newItem = {
-      id: tempId,
-      tipe: state.selectedType,
-      nominal,
-      tanggal: document.getElementById('trx-tanggal').value,
-      dompet: document.getElementById('trx-dompet').value,
-      kategori: document.getElementById('trx-kategori').value,
-      catatan: document.getElementById('trx-catatan').value.trim()
-    };
-
-    const prevTransaksi = [...state.transaksi];
-
-    if (isEdit) {
-      state.transaksi = state.transaksi.map((t) => (t.id === existingId ? newItem : t));
-    } else {
-      state.transaksi.unshift(newItem);
-    }
-
-    document.getElementById('modal-transaksi').classList.add('hidden');
-    renderAll();
-    showToast(isEdit ? 'Transaksi diperbarui' : 'Transaksi tersimpan');
-
-    syncMutationBackground(
-      {
-        action: isEdit ? 'edit' : 'add',
-        id: existingId,
-        tipe: newItem.tipe,
-        nominal: newItem.nominal,
-        tanggal: newItem.tanggal,
-        dompet: newItem.dompet,
-        kategori: newItem.kategori,
-        catatan: newItem.catatan
-      },
-      () => {
-        state.transaksi = prevTransaksi;
-        renderAll();
-      }
-    );
-  });
-
-  document.getElementById('settings-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const newPin = normalizePin(document.getElementById('set-pin').value);
-    if (!/^\d{6}$/.test(newPin)) {
-      showToast('PIN harus 6 digit angka');
-      return;
-    }
-
-    const prevSettings = { ...state.pengaturan };
-    const prevLocalPin = localStorage.getItem('aurum_pin');
-    const updated = {
-      Batas_Pengeluaran: String(parseRupiah(document.getElementById('set-batas').value)),
-      Target_Tabungan: String(parseRupiah(document.getElementById('set-target').value)),
-      PIN: newPin
-    };
-
-    state.pengaturan = updated;
-    state.pendingPinLockUntil = Date.now() + 8000;
-    localStorage.setItem('aurum_pin', newPin);
-    renderAll();
-    showToast('PIN & pengaturan disimpan');
-
-    syncMutationBackground(
-      { action: 'update_settings', pengaturan: updated },
-      () => {
-        state.pengaturan = prevSettings;
-        state.pendingPinLockUntil = 0;
-        if (prevLocalPin) localStorage.setItem('aurum_pin', prevLocalPin);
-        renderAll();
-      },
-      1200
-    );
-  });
-}
-
-function setTransactionType(type) {
-  state.selectedType = type;
-  document.querySelectorAll('.type-btn').forEach((b) => {
-    b.classList.toggle('active', b.dataset.type === type);
-  });
-  const selectKat = document.getElementById('trx-kategori');
-  selectKat.innerHTML = KATEGORI_MAP[type].map((k) => `<option value="${k}">${k}</option>`).join('');
-}
-
-window.openEditModal = (id) => {
-  closeActiveSwipe();
-  const trx = state.transaksi.find((t) => t.id === id);
-  if (!trx) return;
-  document.getElementById('trx-id').value = trx.id;
-  document.getElementById('modal-title').textContent = 'Edit Transaksi';
-  setTransactionType(trx.tipe);
-  document.getElementById('trx-nominal').value = Number(trx.nominal).toLocaleString('id-ID');
-  document.getElementById('trx-tanggal').value = trx.tanggal;
-  document.getElementById('trx-dompet').value = trx.dompet;
-  document.getElementById('trx-kategori').value = trx.kategori;
-  document.getElementById('trx-catatan').value = trx.catatan;
-  document.getElementById('modal-transaksi').classList.remove('hidden');
-};
-
-window.deleteTransaksi = (id, tipe) => {
-  closeActiveSwipe();
-  const prevTransaksi = [...state.transaksi];
-  state.transaksi = state.transaksi.filter((t) => t.id !== id);
-  renderAll();
-  showToast('Transaksi dihapus');
-
-  syncMutationBackground(
-    { action: 'delete', id, tipe },
-    () => {
-      state.transaksi = prevTransaksi;
-      renderAll();
-    }
-  );
-};
-
-function showToast(msg) {
-  const toast = document.getElementById('toast');
-  toast.textContent = msg;
-  toast.classList.remove('hidden');
-  clearTimeout(window.toastTimer);
-  window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 1800);
-}
-
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+.toast {
+  position: fixed;
+  top: calc(14px + env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--card-grad-1);
+  border: 1px solid rgba(246, 226, 179, 0.35);
+  color: var(--gold-light);
+  font-weight: 600;
+  padding: 9px 16px;
+  border-radius: 99px;
+  font-size: 12px;
+  z-index: 1000;
+  box-shadow: 0 10px 24px rgba(30, 26, 22, 0.2);
 }
