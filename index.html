@@ -1027,7 +1027,7 @@
             <h3 class="section-subtitle">Asisten Keuangan AI</h3>
             <p class="bio-desc">Konsultasi online berbasis data transaksi bulan aktif</p>
           </div>
-          <span id="ai-mode-badge" class="mode-pill">Analitik Lokal</span>
+          <span id="ai-mode-badge" class="mode-pill">Gemini AI</span>
         </div>
 
         <div class="quick-prompts">
@@ -1076,8 +1076,8 @@
       </div>
 
       <div class="glass-panel form-stack">
-        <h3 class="section-subtitle">Koneksi Endpoint AI (Opsional)</h3>
-        <p class="bio-desc">Isi URL endpoint AI perantara jika ingin respons LLM online, atau kosongkan untuk memakai analitik otomatis lokal.</p>
+        <h3 class="section-subtitle">Koneksi Endpoint AI</h3>
+        <p class="bio-desc">Terhubung ke Web App Apps Script (Gemini AI). Kosongkan untuk memakai URL default server utama.</p>
         <input type="url" id="set-ai-endpoint" class="input-glass" placeholder="https://script.google.com/macros/s/.../exec" />
         <button type="button" id="btn-save-ai-endpoint" class="btn-outline-gold">Simpan Endpoint AI</button>
       </div>
@@ -1505,7 +1505,7 @@
       syncBiometricUI();
     }
 
-    /* --- ASISTEN KEUANGAN AI --- */
+    /* --- ASISTEN KEUANGAN AI (JSONP ANTI-CORS) --- */
     function getFinancialContext(selectedMonth) {
       const [y, m] = selectedMonth.split('-').map(Number);
       const prevDate = new Date(y, m - 2, 1);
@@ -1623,6 +1623,38 @@
       return `Ringkasan ${ctx.bulan}:\n• Paling membengkak: ${topText}\n• Total pengeluaran: ${formatRupiah(ctx.bulanKeluar)} dari batas ${formatRupiah(ctx.batas)}\n• Sisa aman: ${formatRupiah(ctx.amanPerHari)}/hari (${ctx.remainingDays} hari tersisa).`;
     }
 
+    function fetchViaJsonpCustomUrl(baseUrl, queryParams = '') {
+      return new Promise((resolve, reject) => {
+        const cbName = 'aurumAiCb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+        const script = document.createElement('script');
+        const timer = setTimeout(() => {
+          cleanup();
+          reject(new Error('Timeout JSONP AI'));
+        }, 20000);
+
+        function cleanup() {
+          clearTimeout(timer);
+          delete window[cbName];
+          if (script.parentNode) script.parentNode.removeChild(script);
+        }
+
+        window[cbName] = (data) => {
+          cleanup();
+          resolve(data);
+        };
+
+        script.onerror = () => {
+          cleanup();
+          reject(new Error('Script JSONP AI gagal dimuat'));
+        };
+
+        const sep = baseUrl.includes('?') ? '&' : '?';
+        const extra = queryParams ? `&${queryParams}` : '';
+        script.src = `${baseUrl}${sep}callback=${encodeURIComponent(cbName)}${extra}&t=${Date.now()}`;
+        document.body.appendChild(script);
+      });
+    }
+
     async function handleAssistantQuestion(question) {
       const cleanQ = question.trim();
       if (!cleanQ) return;
@@ -1630,24 +1662,32 @@
 
       const month = document.getElementById('filter-bulan').value;
       const ctx = getFinancialContext(month);
+      const activeAiUrl = (state.aiEndpoint || API_URL || '').trim();
 
-      if (state.aiEndpoint) {
-        appendChatBubble('assistant', 'Menghubungkan ke endpoint AI...');
+      if (activeAiUrl) {
+        appendChatBubble('assistant', 'Menghubungkan ke Gemini AI...');
         const feed = document.getElementById('ai-chat-messages');
         const loadingBubble = feed.lastElementChild;
         try {
-          const resp = await fetch(state.aiEndpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ question: cleanQ, context: ctx })
-          });
-          const data = await resp.json();
+          const compactCtx = {
+            bulan: ctx.bulan,
+            saldoBersih: ctx.saldoBersih,
+            dompet: ctx.dompetSaldo,
+            pemasukan: ctx.bulanMasuk,
+            pengeluaran: ctx.bulanKeluar,
+            batas: ctx.batas,
+            sisaAmanPerHari: ctx.amanPerHari,
+            sisaHari: ctx.remainingDays,
+            kategoriTeratas: ctx.sortedCategories.slice(0, 6)
+          };
+          const query = `action=ask_ai&question=${encodeURIComponent(cleanQ)}&context=${encodeURIComponent(JSON.stringify(compactCtx))}`;
+          const data = await fetchViaJsonpCustomUrl(activeAiUrl, query);
           const reply = (data && (data.reply || data.answer || data.message)) || generateLocalAssistantReply(cleanQ, ctx);
           if (loadingBubble) loadingBubble.textContent = reply;
           return;
         } catch (err) {
           if (loadingBubble) {
-            loadingBubble.textContent = generateLocalAssistantReply(cleanQ, ctx) + '\n\n(Fallback analitik lokal karena endpoint AI gagal dijangkau)';
+            loadingBubble.textContent = generateLocalAssistantReply(cleanQ, ctx) + '\n\n(Fallback analitik lokal: ' + err.message + ')';
           }
           return;
         }
@@ -1657,12 +1697,12 @@
     }
 
     function initAiAssistant() {
-      const savedEndpoint = localStorage.getItem(AI_ENDPOINT_KEY) || '';
+      const savedEndpoint = localStorage.getItem(AI_ENDPOINT_KEY) || API_URL;
       state.aiEndpoint = savedEndpoint;
       const inputEp = document.getElementById('set-ai-endpoint');
       const badge = document.getElementById('ai-mode-badge');
       if (inputEp) inputEp.value = savedEndpoint;
-      if (badge) badge.textContent = savedEndpoint ? 'Endpoint AI' : 'Analitik Lokal';
+      if (badge) badge.textContent = savedEndpoint ? 'Gemini AI' : 'Analitik Lokal';
 
       appendChatBubble('assistant', `Halo ${USER_DISPLAY_NAME}. Tanyakan titik pembengkakan kategori, sisa anggaran harian, atau simulasi pengeluaran bulan aktif.`);
 
@@ -1684,11 +1724,12 @@
       const saveEpBtn = document.getElementById('btn-save-ai-endpoint');
       if (saveEpBtn) {
         saveEpBtn.addEventListener('click', () => {
-          const val = document.getElementById('set-ai-endpoint').value.trim();
+          const val = document.getElementById('set-ai-endpoint').value.trim() || API_URL;
           state.aiEndpoint = val;
           localStorage.setItem(AI_ENDPOINT_KEY, val);
-          if (badge) badge.textContent = val ? 'Endpoint AI' : 'Analitik Lokal';
-          showToast(val ? 'Endpoint AI disimpan' : 'Kembali ke analitik lokal');
+          document.getElementById('set-ai-endpoint').value = val;
+          if (badge) badge.textContent = val ? 'Gemini AI' : 'Analitik Lokal';
+          showToast('Endpoint Gemini AI disimpan');
         });
       }
     }
