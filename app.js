@@ -1,6 +1,9 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbybmLegzQHn0ohhoQ9eErq5-dm75fcEe00qrDlLG7_Nk2uyv7C0j609Eu0YoRuJZy_E/exec';
-const BIO_CRED_KEY = 'aurum_bio_cred_id';
+const FINGERPRINT_CRED_KEY = 'aurum_bio_fingerprint_id';
+const FACEID_CRED_KEY = 'aurum_bio_faceid_id';
+const LEGACY_BIO_CRED_KEY = 'aurum_bio_cred_id';
 const THEME_KEY = 'aurum_theme';
+const USER_DISPLAY_NAME = 'Sururi Al Faruq';
 
 const KATEGORI_MAP = {
   pengeluaran: ['Makan & Minum', 'Transportasi', 'Tagihan & Utilitas', 'Belanja', 'Kebutuhan Kerja', 'Hiburan', 'Kesehatan', 'Lainnya'],
@@ -37,7 +40,35 @@ const parseRupiah = (str) => Number(String(str).replace(/\D/g, '')) || 0;
 
 const normalizePin = (val) => String(val ?? '').replace(/\D/g, '').trim();
 
+function getTimeGreeting(date = new Date()) {
+  const hour = date.getHours();
+  if (hour >= 4 && hour < 11) return 'Selamat pagi';
+  if (hour >= 11 && hour < 15) return 'Selamat siang';
+  if (hour >= 15 && hour < 18) return 'Selamat sore';
+  return 'Selamat malam';
+}
+
+function updateCornerHeaderClock() {
+  const now = new Date();
+  const greetingEl = document.getElementById('corner-greeting');
+  const dateEl = document.getElementById('corner-date');
+
+  if (greetingEl) {
+    greetingEl.textContent = `${getTimeGreeting(now)}, ${USER_DISPLAY_NAME}`;
+  }
+  if (dateEl) {
+    dateEl.textContent = now.toLocaleDateString('id-ID', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
+  updateCornerHeaderClock();
+  setInterval(updateCornerHeaderClock, 60000);
   initTheme();
   initMonthFilter();
   initPinKeypad();
@@ -106,6 +137,7 @@ function updatePinDots() {
 }
 
 function unlockApp() {
+  updateCornerHeaderClock();
   document.getElementById('pin-screen').classList.add('hidden');
   document.getElementById('app-container').classList.remove('hidden');
   state.enteredPin = '';
@@ -178,73 +210,98 @@ function b64ToBuf(b64) {
   return Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 }
 
-function initBiometrics() {
-  const credId = localStorage.getItem(BIO_CRED_KEY);
-  const bioBtn = document.getElementById('btn-biometric-login');
-  const enableBtn = document.getElementById('btn-enable-biometric');
-
-  if (bioBtn) {
-    bioBtn.innerHTML = '<span>Buka dengan Face ID / Biometrik</span>';
-    if (window.PublicKeyCredential && credId) {
-      bioBtn.classList.remove('hidden');
-    }
-    bioBtn.addEventListener('click', loginWithBiometric);
+function getBiometricCredId(method) {
+  if (method === 'fingerprint') {
+    return localStorage.getItem(FINGERPRINT_CRED_KEY) || localStorage.getItem(LEGACY_BIO_CRED_KEY);
   }
-
-  if (enableBtn) {
-    enableBtn.textContent = 'Aktifkan Face ID / Biometrik';
-    enableBtn.addEventListener('click', async () => {
-      if (!window.PublicKeyCredential) {
-        showToast('Perangkat atau browser tidak mendukung Face ID / biometrik web');
-        return;
-      }
-      try {
-        const challenge = crypto.getRandomValues(new Uint8Array(32));
-        const userId = crypto.getRandomValues(new Uint8Array(16));
-        const credential = await navigator.credentials.create({
-          publicKey: {
-            challenge,
-            rp: { name: 'Aurum Ledger' },
-            user: {
-              id: userId,
-              name: 'aurum-owner@local',
-              displayName: 'Pemilik Aurum Ledger'
-            },
-            pubKeyCredParams: [
-              { alg: -7, type: 'public-key' },
-              { alg: -257, type: 'public-key' }
-            ],
-            authenticatorSelection: {
-              authenticatorAttachment: 'platform',
-              userVerification: 'required'
-            },
-            timeout: 60000
-          }
-        });
-        if (credential) {
-          localStorage.setItem(BIO_CRED_KEY, bufToB64(credential.rawId));
-          if (bioBtn) bioBtn.classList.remove('hidden');
-          showToast('Face ID / biometrik aktif di perangkat ini');
-        }
-      } catch (err) {
-        showToast('Aktivasi Face ID / biometrik dibatalkan atau gagal');
-      }
-    });
+  if (method === 'faceid') {
+    return localStorage.getItem(FACEID_CRED_KEY);
   }
+  return null;
+}
 
-  const disableBtn = document.getElementById('btn-disable-biometric');
-  if (disableBtn) {
-    disableBtn.addEventListener('click', () => {
-      localStorage.removeItem(BIO_CRED_KEY);
-      if (bioBtn) bioBtn.classList.add('hidden');
-      showToast('Face ID / biometrik dinonaktifkan');
-    });
+function syncBiometricUI() {
+  const fpCred = getBiometricCredId('fingerprint');
+  const faceCred = getBiometricCredId('faceid');
+  const supported = Boolean(window.PublicKeyCredential);
+
+  const loginFpBtn = document.getElementById('btn-login-fingerprint');
+  const loginFaceBtn = document.getElementById('btn-login-faceid');
+  const enableFpBtn = document.getElementById('btn-enable-fingerprint');
+  const enableFaceBtn = document.getElementById('btn-enable-faceid');
+
+  if (loginFpBtn) {
+    loginFpBtn.innerHTML = '<span>Buka dengan Sidik Jari</span>';
+    loginFpBtn.classList.toggle('hidden', !(supported && fpCred));
+  }
+  if (loginFaceBtn) {
+    loginFaceBtn.innerHTML = '<span>Buka dengan Face ID</span>';
+    loginFaceBtn.classList.toggle('hidden', !(supported && faceCred));
+  }
+  if (enableFpBtn) {
+    enableFpBtn.textContent = fpCred ? 'Sidik Jari Aktif (Perbarui)' : 'Aktifkan Sidik Jari';
+    enableFpBtn.classList.toggle('is-active-method', Boolean(fpCred));
+  }
+  if (enableFaceBtn) {
+    enableFaceBtn.textContent = faceCred ? 'Face ID Aktif (Perbarui)' : 'Aktifkan Face ID';
+    enableFaceBtn.classList.toggle('is-active-method', Boolean(faceCred));
   }
 }
 
-async function loginWithBiometric() {
-  const credId = localStorage.getItem(BIO_CRED_KEY);
-  if (!credId || !window.PublicKeyCredential) return;
+async function enrollBiometric(method) {
+  const isFace = method === 'faceid';
+  const label = isFace ? 'Face ID' : 'Sidik Jari';
+  const storageKey = isFace ? FACEID_CRED_KEY : FINGERPRINT_CRED_KEY;
+
+  if (!window.PublicKeyCredential) {
+    showToast(`Perangkat atau browser tidak mendukung ${label} web`);
+    return;
+  }
+
+  try {
+    const challenge = crypto.getRandomValues(new Uint8Array(32));
+    const userId = crypto.getRandomValues(new Uint8Array(16));
+    const credential = await navigator.credentials.create({
+      publicKey: {
+        challenge,
+        rp: { name: 'Aurum Ledger' },
+        user: {
+          id: userId,
+          name: `aurum-${method}@local`,
+          displayName: `${USER_DISPLAY_NAME} (${label})`
+        },
+        pubKeyCredParams: [
+          { alg: -7, type: 'public-key' },
+          { alg: -257, type: 'public-key' }
+        ],
+        authenticatorSelection: {
+          authenticatorAttachment: 'platform',
+          userVerification: 'required'
+        },
+        timeout: 60000
+      }
+    });
+
+    if (credential) {
+      localStorage.setItem(storageKey, bufToB64(credential.rawId));
+      syncBiometricUI();
+      showToast(`${label} aktif untuk buka aplikasi`);
+    }
+  } catch (err) {
+    showToast(`Aktivasi ${label} dibatalkan atau gagal`);
+  }
+}
+
+async function loginWithBiometric(method) {
+  const isFace = method === 'faceid';
+  const label = isFace ? 'Face ID' : 'Sidik Jari';
+  const credId = getBiometricCredId(method);
+
+  if (!credId || !window.PublicKeyCredential) {
+    showToast(`${label} belum diaktifkan di perangkat ini`);
+    return;
+  }
+
   try {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
     const assertion = await navigator.credentials.get({
@@ -255,13 +312,39 @@ async function loginWithBiometric() {
         timeout: 60000
       }
     });
+
     if (assertion) {
       unlockApp();
-      showToast('Terbuka dengan Face ID / biometrik');
+      showToast(`Terbuka dengan ${label}`);
     }
   } catch (err) {
-    showToast('Verifikasi Face ID / biometrik gagal');
+    showToast(`Verifikasi ${label} gagal`);
   }
+}
+
+function initBiometrics() {
+  const loginFpBtn = document.getElementById('btn-login-fingerprint');
+  const loginFaceBtn = document.getElementById('btn-login-faceid');
+  const enableFpBtn = document.getElementById('btn-enable-fingerprint');
+  const enableFaceBtn = document.getElementById('btn-enable-faceid');
+  const disableBtn = document.getElementById('btn-disable-biometric');
+
+  if (loginFpBtn) loginFpBtn.addEventListener('click', () => loginWithBiometric('fingerprint'));
+  if (loginFaceBtn) loginFaceBtn.addEventListener('click', () => loginWithBiometric('faceid'));
+  if (enableFpBtn) enableFpBtn.addEventListener('click', () => enrollBiometric('fingerprint'));
+  if (enableFaceBtn) enableFaceBtn.addEventListener('click', () => enrollBiometric('faceid'));
+
+  if (disableBtn) {
+    disableBtn.addEventListener('click', () => {
+      localStorage.removeItem(FINGERPRINT_CRED_KEY);
+      localStorage.removeItem(FACEID_CRED_KEY);
+      localStorage.removeItem(LEGACY_BIO_CRED_KEY);
+      syncBiometricUI();
+      showToast('Semua metode biometrik dinonaktifkan');
+    });
+  }
+
+  syncBiometricUI();
 }
 
 function applyFetchedPayload(json, silentToast = false) {
@@ -369,6 +452,7 @@ function syncMutationBackground(payload, onErrorRollback = null, resyncDelay = 5
 }
 
 function renderAll() {
+  updateCornerHeaderClock();
   renderBalances();
   renderCategoryFilterOptions();
   renderTransactions();
@@ -871,9 +955,10 @@ function initEventListeners() {
   document.getElementById('btn-sync').addEventListener('click', () => fetchData(false));
   document.getElementById('btn-lock').addEventListener('click', () => {
     closeActiveSwipe();
+    syncBiometricUI();
     document.getElementById('app-container').classList.add('hidden');
     document.getElementById('pin-screen').classList.remove('hidden');
-    document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau Face ID / Biometrik';
+    document.getElementById('pin-status').textContent = 'Masukkan 6 Digit PIN atau pilih metode biometrik';
   });
 
   document.getElementById('fab-add').addEventListener('click', () => {
